@@ -167,7 +167,7 @@ class DepreciationTableController extends Controller
 
         $calculation = Calculation::with('entity', 'vehicleCharacteristic', 'vehicleCharacteristic.vehicleEnergy', 'vehicleCharacteristic.vehicleGenreUsages', 'vehicleCharacteristic.vehicleGenreUsages.vehicleGenre', 'vehicleCharacteristic.vehicleGenreUsages.usage')->where('id', $calculation->id)->first();
 
-        // dispatch(new GenerateEvaluationReportPdfJob($calculation, $vehicleGenreUsage));
+        dispatch(new GenerateEvaluationReportPdfJob($calculation, $vehicleGenreUsage));
 
         $transaction = Transaction::create([
             'reference' => 'TR-'.date('YmdHis'),
@@ -281,7 +281,7 @@ class DepreciationTableController extends Controller
 
         $calculation = Calculation::with('entity', 'vehicleCharacteristic', 'vehicleCharacteristic.vehicleEnergy', 'vehicleCharacteristic.vehicleGenreUsages', 'vehicleCharacteristic.vehicleGenreUsages.vehicleGenre', 'vehicleCharacteristic.vehicleGenreUsages.usage')->where('id', $calculation->id)->first();
 
-        // dispatch(new GenerateEvaluationReportPdfJob($calculation, $vehicleGenreUsage));
+        dispatch(new GenerateEvaluationReportPdfJob($calculation, $vehicleGenreUsage));
 
         return $this->responseSuccess('DepreciationTable created successfully', [
             'calculation' => new CalculationResource($calculation),
