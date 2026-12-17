@@ -191,6 +191,7 @@ Pas de corps. Uniquement si la commande est `pending`. Tout s'exécute dans **un
    - `order_id` = la commande, `entity_id` = l'entité de la commande
    - `description` : « Commande de crédit validée »
 3. Un **Receipt** est créé pour cette transaction : type `credit`, statut `active`, avec `amount_excluding_tax`, `amount_tax` et `amount`.
+4. Après le commit, une **facture** (`Invoice`) est générée automatiquement pour la transaction, avec son PDF. Voir [invoices.md](invoices.md).
 
 Sinon, **422** : `Impossible de valider la commande de crédit`.
 

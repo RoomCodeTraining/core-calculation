@@ -7,6 +7,7 @@ use App\Models\Entity;
 use App\Models\Status;
 use GuzzleHttp\Client;
 use App\Models\Invoice;
+use App\Support\UniqueReference;
 use App\Models\Receipt;
 use App\Models\Vehicle;
 use App\Enums\StatusEnum;
@@ -50,7 +51,7 @@ class InvoiceController extends Controller
     {
         $start_date = request()->filled('start_date') ? Carbon::parse(request()->start_date)->startOfDay() : null;
         $end_date = request()->filled('end_date') ? Carbon::parse(request()->end_date)->endOfDay() : null;
-        $invoices = Invoice::with('transaction:id,reference,amount_excluding_tax,amount_tax,amount', 'status:id,code,label', 'createdBy:id,name,email,created_at', 'updatedBy:id,name,email,created_at', 'deletedBy:id,name,email,created_at', 'cancelledBy:id,name,email,created_at')
+        $invoices = Invoice::with('transaction:id,reference,quantity,amount,entity_id', 'status:id,code,label', 'createdBy:id,name,email,created_at', 'updatedBy:id,name,email,created_at', 'deletedBy:id,name,email,created_at', 'cancelledBy:id,name,email,created_at')
                     ->join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
                     ->select('invoices.*', 'transactions.entity_id')
                     ->accessibleBy(auth()->user());
@@ -72,7 +73,7 @@ class InvoiceController extends Controller
         $status_id = null;
         if(request()->filled('status_code')){
             $status_id = Status::where('code', request()->status_code)->first()->id;
-            $invoices = $invoices->where('status_id', $status_id);
+            $invoices = $invoices->where('invoices.status_id', $status_id);
         }
 
         $total_amount = $invoices->sum('transactions.quantity') * AppSetting::where('code', 'credit_cost')->first()->value;
@@ -100,7 +101,7 @@ class InvoiceController extends Controller
         $start_date = $start_date ? Carbon::parse($start_date)->startOfDay() : null;
         $end_date = $end_date ? Carbon::parse($end_date)->endOfDay() : null;
 
-        $invoices = \App\Models\Invoice::with('transaction:id,reference,amount_excluding_tax,amount_tax,amount', 'status:id,code,label')->accessibleBy(auth()->user());
+        $invoices = \App\Models\Invoice::with('transaction:id,reference,quantity,amount,entity_id', 'status:id,code,label')->accessibleBy(auth()->user());
 
         if ($start_date && $end_date) {
             $invoices = $invoices->whereBetween('invoices.date', [$start_date, $end_date]);
@@ -115,7 +116,7 @@ class InvoiceController extends Controller
         }
 
         if($status_id){
-            $invoices = $invoices->where('status_id', $status_id);
+            $invoices = $invoices->where('invoices.status_id', $status_id);
         }
 
         $invoices = $invoices->latest('invoices.created_at')
@@ -199,7 +200,7 @@ class InvoiceController extends Controller
         $status_id = null;
         if(request()->filled('status_code')){
             $status_id = Status::where('code', request()->status_code)->first()->id;
-            $invoices_by_year_and_month_count = $invoices_by_year_and_month_count->where('status_id', $status_id);
+            $invoices_by_year_and_month_count = $invoices_by_year_and_month_count->where('invoices.status_id', $status_id);
         }
 
         $invoices_by_year_and_month_count = $invoices_by_year_and_month_count
@@ -230,7 +231,7 @@ class InvoiceController extends Controller
         $status_id = null;
         if(request()->filled('status_code')){
             $status_id = Status::where('code', request()->status_code)->first()->id;
-            $invoices_by_year_and_month_amount = $invoices_by_year_and_month_amount->where('status_id', $status_id);
+            $invoices_by_year_and_month_amount = $invoices_by_year_and_month_amount->where('invoices.status_id', $status_id);
         }
 
         $invoices_by_year_and_month_amount = $invoices_by_year_and_month_amount
@@ -341,7 +342,7 @@ class InvoiceController extends Controller
         $mois_jour_heure = date("mdH");
         $time = date("is");
         $today = $annee.'_'.$mois_jour_heure.'_'.$time;
-        $reference = 'F'.$today;
+        $reference = UniqueReference::for(Invoice::class, 'F'.$today, '_');
 
         $invoice = Invoice::create([
             'reference' => $reference,
@@ -395,12 +396,12 @@ class InvoiceController extends Controller
      */
     public function show($id): JsonResponse
     {
-        $invoice = Invoice::join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
+        $invoice = Invoice::select('invoices.*')->join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
             ->accessibleBy(auth()->user())
             ->where('invoices.id', Invoice::keyFromHashId($id))
-            ->first();
+            ->firstOrFail();
 
-        return $this->responseSuccess(null, new InvoiceResource($invoice->load('transaction:id,reference,amount_excluding_tax,amount_tax,amount', 'status:id,code,label', 'createdBy:id,name,email,created_at', 'updatedBy:id,name,email,created_at', 'deletedBy:id,name,email,created_at', 'cancelledBy:id,name,email,created_at')));
+        return $this->responseSuccess(null, new InvoiceResource($invoice->load('transaction:id,reference,quantity,amount,entity_id', 'status:id,code,label', 'createdBy:id,name,email,created_at', 'updatedBy:id,name,email,created_at', 'deletedBy:id,name,email,created_at', 'cancelledBy:id,name,email,created_at')));
     }
 
     /**
@@ -410,7 +411,7 @@ class InvoiceController extends Controller
      */
     public function update(UpdateInvoiceRequest $request, $id): JsonResponse
     {
-        $invoice = Invoice::join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
+        $invoice = Invoice::select('invoices.*')->join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
             ->accessibleBy(auth()->user())
             ->where('invoices.id', Invoice::keyFromHashId($id))
             ->firstOrFail();
@@ -435,7 +436,7 @@ class InvoiceController extends Controller
      */
     public function generate($id): JsonResponse
     {
-        $invoice = Invoice::join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
+        $invoice = Invoice::select('invoices.*')->join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
             ->accessibleBy(auth()->user())
             ->where('invoices.id', Invoice::keyFromHashId($id))
             ->firstOrFail();
@@ -452,7 +453,7 @@ class InvoiceController extends Controller
      */
     public function cancel($id): JsonResponse
     {
-        $invoice = Invoice::join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
+        $invoice = Invoice::select('invoices.*')->join('transactions', 'invoices.transaction_id', '=', 'transactions.id')
             ->accessibleBy(auth()->user())
             ->where('invoices.id', Invoice::keyFromHashId($id))
             ->firstOrFail();

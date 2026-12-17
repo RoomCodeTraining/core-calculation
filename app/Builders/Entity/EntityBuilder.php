@@ -42,7 +42,7 @@ class EntityBuilder extends Builder
 
         if ($user->isAdminOrganization()) {
             $entityTypes = EntityType::whereIn('code', [EntityTypeEnum::ORGANIZATION->value, EntityTypeEnum::OFFICE->value])->pluck('id');
-            return $this->whereIn('entity_type_id', $entityTypes)->where('entity_id', $user->entity_id);
+            return $this->whereIn('entity_type_id', $entityTypes)->where('id', $user->entity_id);
         }
 
         return $this;

@@ -9,8 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 use Deligoez\LaravelModelHashId\Traits\HasHashId;
 use Deligoez\LaravelModelHashId\Traits\HasHashIdRouting;
 use App\Builders\Transaction\TransactionBuilder;
+use App\Observers\TransactionObserver;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 
 
+#[ObservedBy(TransactionObserver::class)]
 class Transaction extends Model
 {
     use HasFactory, Filterable, HasHashId, HasHashIdRouting;
@@ -42,6 +45,11 @@ class Transaction extends Model
     public function receipts()
     {
         return $this->hasMany(Receipt::class);
+    }
+
+    public function invoices()
+    {
+        return $this->hasMany(Invoice::class);
     }
 
     public function transactionType()

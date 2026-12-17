@@ -88,6 +88,7 @@ class GenerateInvoicePdfJob implements ShouldQueue
         $pdf->set_option('isHtml5ParserEnabled', false);
         $pdf->set_option('isRemoteEnabled', true);
         $pdf->setOptions(['defaultFont' => 'sans-serif']);
+        \Illuminate\Support\Facades\File::ensureDirectoryExists(public_path("storage/invoice"));
         $pdf->save(public_path("storage/invoice/".$invoice->reference.".pdf"));
         $pdf->setBasePath($_SERVER['DOCUMENT_ROOT']);
 

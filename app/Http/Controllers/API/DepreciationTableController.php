@@ -429,6 +429,8 @@ class DepreciationTableController extends Controller
         return $this->responseSuccess('DepreciationTable created successfully', [
             'vehicle_market_value' => $result['vehicle_market_value'],
             'price' => (float) $price->value,
+            // Solde après ce calcul (dépôts effectués - calculs réussis).
+            'remaining_credit' => Entity::find(auth()->user()->entity_id)?->credit(),
         ]);
     }
 

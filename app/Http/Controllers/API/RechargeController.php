@@ -251,23 +251,34 @@ class RechargeController extends Controller
         $recharges = Recharge::accessibleBy(auth()->user())
                         ->where('recharges.status_id', Status::where('code', StatusEnum::PENDING)->first()->id)
                         ->get();
+        $waveCheckoutService = new WaveCheckoutService();
+        $successId = Status::where('code', StatusEnum::SUCCESS)->first()->id;
+        $failedId = Status::where('code', StatusEnum::FAILED)->first()->id;
+
         foreach($recharges as $recharge) {
-            $waveCheckoutService = new WaveCheckoutService();
             $waveCheckoutSession = $waveCheckoutService->searchCheckoutSessions($recharge->reference);
-            if($waveCheckoutSession->successful()) {
-                if($waveCheckoutSession['result'][0]['checkout_status'] == 'completed' && $waveCheckoutSession['result'][0]['payment_status'] == 'succeeded') {
-                    $recharge->status_id = Status::where('code', StatusEnum::SUCCESS)->first()->id;
-                    $recharge->updated_by = auth()?->user()?->id ?? null;
-                    $recharge->save();
-                } else {
-                    $recharge->status_id = Status::where('code', StatusEnum::FAILED)->first()->id;
-                    $recharge->updated_by = auth()?->user()?->id ?? null;
-                    $recharge->save();
-                }
+            $session = $waveCheckoutSession->successful() ? $waveCheckoutSession->json('result.0') : null;
+
+            // Session introuvable ou Wave injoignable : le rechargement reste en attente.
+            if (! $session) {
+                continue;
             }
+
+            // Wave renvoie checkout_status = open | complete | expired.
+            if (($session['checkout_status'] ?? null) === 'complete' && ($session['payment_status'] ?? null) === 'succeeded') {
+                $recharge->status_id = $successId;
+            } elseif (($session['checkout_status'] ?? null) === 'expired' || ($session['payment_status'] ?? null) === 'cancelled') {
+                $recharge->status_id = $failedId;
+            } else {
+                // Paiement encore en cours (open) : on ne touche à rien.
+                continue;
+            }
+
+            $recharge->updated_by = auth()?->user()?->id ?? null;
+            $recharge->save();
         }
 
-        return $this->responseSuccess('Statut des rechargements mis à jour avec succès', new RechargeResource($recharges));
+        return $this->responseSuccess('Statut des rechargements mis à jour avec succès', RechargeResource::collection($recharges->load('status')));
     }
 
 }

@@ -135,7 +135,7 @@ class TransactionController extends Controller
      */
     public function show($id): JsonResponse
     {
-        $transaction = Transaction::keyFromHashId($id)->builder()->accessibleBy(auth()->user())->firstOrFail();
+        $transaction = Transaction::accessibleBy(auth()->user())->findOrFail(Transaction::keyFromHashId($id));
         
         $transaction->load('entity', 'order', 'calculation', 'receipts', 'receipts.receiptType', 'transactionType', 'status', 'createdBy', 'updatedBy', 'deletedBy', 'cancelledBy');
 
@@ -149,7 +149,7 @@ class TransactionController extends Controller
      */
     public function update(UpdateTransactionRequest $request, $id): JsonResponse
     {
-        $transaction = Transaction::keyFromHashId($id)->builder()->accessibleBy(auth()->user())->firstOrFail();
+        $transaction = Transaction::accessibleBy(auth()->user())->findOrFail(Transaction::keyFromHashId($id));
         // $transaction->update([
         //     'entity_id' => Entity::keyFromHashId($request->entity_id),
         //     'transaction_type_id' => TransactionType::keyFromHashId($request->transaction_type_id),
@@ -169,7 +169,7 @@ class TransactionController extends Controller
      */
     public function validate($id): JsonResponse
     {
-        $transaction = Transaction::keyFromHashId($id)->builder()->accessibleBy(auth()->user())->firstOrFail();
+        $transaction = Transaction::accessibleBy(auth()->user())->findOrFail(Transaction::keyFromHashId($id));
         $transaction->update([
             // 'validated_by' => auth()->user()->id,
             // 'validated_at' => Carbon::now(),
@@ -187,7 +187,7 @@ class TransactionController extends Controller
      */
     public function reject(RejectTransactionRequest $request, $id): JsonResponse
     {
-        $transaction = Transaction::keyFromHashId($id)->builder()->accessibleBy(auth()->user())->firstOrFail();
+        $transaction = Transaction::accessibleBy(auth()->user())->findOrFail(Transaction::keyFromHashId($id));
         $transaction->update([
             // 'rejection_reason' => $request->rejection_reason,
             // 'rejected_by' => auth()->user()->id,
@@ -207,7 +207,7 @@ class TransactionController extends Controller
      */
     public function cancel(CancelTransactionRequest $request, $id): JsonResponse
     {
-        $transaction = Transaction::keyFromHashId($id)->builder()->accessibleBy(auth()->user())->firstOrFail();
+        $transaction = Transaction::accessibleBy(auth()->user())->findOrFail(Transaction::keyFromHashId($id));
         $transaction->update([
             'cancellation_reason' => $request->cancellation_reason,
             'cancelled_by' => auth()->user()->id,
@@ -226,7 +226,7 @@ class TransactionController extends Controller
      */
     public function destroy($id): JsonResponse
     {
-        $transaction = Transaction::keyFromHashId($id)->builder()->accessibleBy(auth()->user())->firstOrFail();
+        $transaction = Transaction::accessibleBy(auth()->user())->findOrFail(Transaction::keyFromHashId($id));
         $transaction->update([
             'status_id' => Status::where('code', StatusEnum::DELETED)->first()->id,
             'deleted_by' => auth()->user()->id,

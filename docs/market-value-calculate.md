@@ -106,7 +106,8 @@ Réponse **200** :
   "message": "DepreciationTable created successfully",
   "data": {
     "vehicle_market_value": 5961600,
-    "price": 12000000
+    "price": 12000000,
+    "remaining_credit": 49
   }
 }
 ```
@@ -115,6 +116,7 @@ Réponse **200** :
 |---|---|---|
 | `data.vehicle_market_value` | nombre | Valeur vénale finale, incidences kilométrique et de marché comprises (arrondie à l'unité supérieure). |
 | `data.price` | nombre | Valeur à neuf retenue (`prices.value`), qui sert de base au calcul (voir §4). |
+| `data.remaining_credit` | entier | Crédit restant de l'entité **après** ce calcul : transactions effectuées − calculs réussis (voir §6). Peut être négatif. |
 
 > Envoyez toujours `Accept: application/json` : sans cet en-tête, les erreurs d'authentification peuvent renvoyer une redirection au lieu d'un JSON.
 
@@ -278,5 +280,5 @@ Messages métier (`errors[0].detail`), dans l'ordre où ils sont vérifiés :
 | Valeur à neuf | Prix choisi par le client (`price_id`) | Prix le plus proche de la mise en circulation (§4) |
 | `expertise_date` | Obligatoire | Facultative (aujourd'hui par défaut) |
 | `license_plate`, `serial_number`, `insured` | Obligatoires | Facultatifs |
-| Réponse | Calculation complet, crédit restant, lien PDF | `vehicle_market_value` et `price` uniquement |
+| Réponse | Calculation complet, crédit restant, lien PDF | `vehicle_market_value`, `price` et `remaining_credit` |
 | Crédit, Calculation, PDF | Oui | Oui (identique) |
