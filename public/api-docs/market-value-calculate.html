@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API calcul de valeur vénale</title>
+<meta name="claude:search" content="Documentation d'API pour calculer la valeur vénale d'un véhicule à partir de sa marque, son modèle, son genre, son usage, son énergie, sa date de mise en circulation et son kilométrage. Le lecteur y trouve comment obtenir un token, les paramètres, des exemples de requêtes à copier et la liste des erreurs. Mise en page de référence technique, sur fond blanc avec des blocs de code.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--mute:light-dark(#5c5a66,#a3a2b3);
+  --line:light-dark(#e3e4ea,#252738);--soft:light-dark(#f4f5f8,#151726);--blue:light-dark(#1d2bd8,#8d97ff);
+  --code:light-dark(#10122a,#070814);--codeink:#e6e8ff;--ok:light-dark(#0b7a43,#5fd39a);--err:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:500;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(26px,3.4vw,34px);margin-bottom:12px}h3{font-size:21px;margin:28px 0 8px}
+p{margin:0 0 14px;max-width:68ch}a{color:var(--blue)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,40px)}
+header{border-bottom:1px solid var(--line);padding:40px 0 36px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.lead{font-size:18px;color:var(--mute);margin-top:16px}
+.ep{display:inline-flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:22px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft);font:500 15px/1.4 ui-monospace,Menlo,monospace}
+.ep b{background:var(--blue);color:#fff;padding:2px 8px;border-radius:6px;font-weight:600}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:22px;font-size:15px;color:var(--mute)}
+.facts span strong{color:var(--ink);font-weight:600}
+.pair{display:grid;gap:12px}
+.card{background:var(--code);color:var(--codeink);border-radius:14px;overflow:hidden}
+.card .bar{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;font-size:13px;color:#a9aed8;border-bottom:1px solid #23264a}
+.card pre{margin:0;padding:16px;font:13.5px/1.6 ui-monospace,Menlo,monospace}
+.k{color:#9fb0ff}.s{color:#b6f0c8}.n{color:#ffd08a}.c{color:#7d82b0}
+.copy{font:500 13px Inter,sans-serif;color:#dfe3ff;background:#23264a;border:0;border-radius:7px;padding:0 12px;min-height:32px;cursor:pointer}
+.copy:hover{background:#30345f}.copy:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+nav{position:static;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav .scroll{display:flex;gap:4px;padding:6px 0}
+nav a{color:var(--ink);text-decoration:none;font-size:14.5px;padding:10px 12px;border-radius:8px;white-space:nowrap}
+nav a:hover{background:var(--soft)}
+@media(min-width:900px){nav{position:sticky;top:0}}
+section{padding:52px 0;border-bottom:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:26px 0 8px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.steps div{padding:18px 20px;border-inline-start:1px solid var(--line)}.steps div:first-child{border:0}
+.steps strong{display:block;font-size:16px;margin-bottom:4px}.steps p{font-size:14.5px;color:var(--mute);margin:0}
+.steps i{font-style:normal;color:var(--blue);font-weight:600}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:10px 0 6px}
+th{text-align:start;font-weight:600;font-size:13.5px;color:var(--mute);padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+td code,p code,li code{background:var(--soft);padding:1px 6px;border-radius:5px;font-size:.9em}
+.req{color:var(--blue);font-weight:600}.opt{color:var(--mute)}
+.note{border-inline-start:3px solid var(--blue);background:var(--soft);padding:12px 16px;border-radius:0 10px 10px 0;margin:16px 0;max-width:72ch}
+.note p:last-child{margin:0}
+.dist{display:grid;gap:10px;margin:16px 0}
+.dist .row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 7em;gap:12px;align-items:center;font-size:14.5px}
+.dist .track{background:var(--soft);border-radius:6px;height:26px;overflow:hidden}
+.dist .fill{height:100%;background:color-mix(in srgb,var(--mute) 45%,transparent);border-radius:6px;display:flex;align-items:center;padding-inline-start:8px;font-size:13px;white-space:nowrap}
+.dist .win .fill{background:var(--blue);color:#fff}.dist .win{font-weight:600}
+ol.flow{list-style:none;padding:0;margin:16px 0;display:grid;gap:10px;counter-reset:f}
+ol.flow li{counter-increment:f;display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:start}
+ol.flow li::before{content:counter(f);width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:600;font-size:14px}
+.big{font:500 clamp(30px,4vw,40px)/1 Spectral,Georgia,serif;color:var(--blue)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
+.tiles div{border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.tiles p{font-size:14.5px;color:var(--mute);margin:8px 0 0}
+.st{font:600 13px ui-monospace,Menlo,monospace;padding:2px 8px;border-radius:6px;background:var(--soft)}
+.st.e{color:var(--err)}.st.o{color:var(--ok)}
+footer{padding:28px 0 40px;color:var(--mute);font-size:14px}
+@media(max-width:860px){.hero,.cols{grid-template-columns:minmax(0,1fr)}.steps,.tiles{grid-template-columns:minmax(0,1fr)}.steps div{border-inline-start:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tr{border-bottom:1px solid var(--line)}.dist .row{grid-template-columns:5.5em minmax(0,1fr) 5.5em}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header>
+  <div class="wrap hero">
+    <div>
+      <h1>Calculer la valeur vénale d'un véhicule en un appel</h1>
+      <p class="lead">Envoyez la marque, le modèle, le genre, l'usage, l'énergie, la date de mise en circulation et le kilométrage. L'API renvoie la valeur vénale et la valeur à neuf qui a servi de base.</p>
+      <div class="ep"><b>POST</b><span>/api/v1/external/market-value-calculate</span></div>
+      <div class="facts">
+        <span>Authentification <strong>token Bearer</strong></span>
+        <span>Format <strong>JSON</strong></span>
+        <span>Coût <strong>1 crédit</strong> par calcul réussi</span>
+      </div>
+    </div>
+    <div class="pair">
+      <div class="card">
+        <div class="bar"><span>Requête</span><button class="copy" data-copy="ex-req">Copier</button></div>
+        <pre id="ex-req">{
+  <span class="k">"brand"</span>: <span class="s">"Toyota"</span>,
+  <span class="k">"vehicle_model"</span>: <span class="s">"Corolla"</span>,
+  <span class="k">"vehicle_genre"</span>: <span class="s">"Voiture Particulière"</span>,
+  <span class="k">"usage"</span>: <span class="s">"Privé / Personnel"</span>,
+  <span class="k">"vehicle_energy"</span>: <span class="s">"ESSENCE"</span>,
+  <span class="k">"first_entry_into_circulation_date"</span>: <span class="s">"2021-03-15"</span>,
+  <span class="k">"vehicle_mileage"</span>: <span class="n">60000</span>
+}</pre>
+      </div>
+      <div class="card">
+        <div class="bar"><span>Réponse · 200</span></div>
+        <pre>{
+  <span class="k">"status"</span>: <span class="n">200</span>,
+  <span class="k">"message"</span>: <span class="s">"DepreciationTable created successfully"</span>,
+  <span class="k">"data"</span>: {
+    <span class="k">"vehicle_market_value"</span>: <span class="n">5961600</span>,
+    <span class="k">"price"</span>: <span class="n">12000000</span>
+  }
+}</pre>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav aria-label="Sections"><div class="wrap scroll">
+  <a href="#token">1. Token</a><a href="#appel">2. Appel</a><a href="#parametres">3. Paramètres</a><a href="#valeur-neuve">4. Valeur à neuf</a><a href="#calcul">5. Calcul</a><a href="#credit">6. Crédit</a><a href="#erreurs">7. Erreurs</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="demarrer" style="padding-top:36px">
+  <h2>Démarrer en trois étapes</h2>
+  <div class="steps">
+    <div><strong><i>1</i> Obtenir un token</strong><p>Avec l'e-mail et le mot de passe d'un compte de votre organisation.</p></div>
+    <div><strong><i>2</i> Appeler l'API</strong><p>Envoyer les informations du véhicule avec le token dans l'en-tête.</p></div>
+    <div><strong><i>3</i> Lire le résultat</strong><p>Valeur vénale et valeur à neuf, en francs CFA.</p></div>
+  </div>
+</section>
+
+<section id="token">
+  <h2>1. Obtenir un token</h2>
+  <div class="cols">
+    <div>
+      <p>Chaque appel doit être authentifié par un token. On l'obtient avec les identifiants d'un compte de la plateforme.</p>
+      <p><strong>Le compte choisi est celui qui est facturé :</strong> les crédits consommés et les calculs enregistrés sont rattachés à son organisation.</p>
+      <table class="stack">
+        <thead><tr><th>Champ</th><th>Requis</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>email</code></td><td class="req">Oui</td><td>E-mail du compte</td></tr>
+          <tr><td><code>password</code></td><td class="req">Oui</td><td>Mot de passe du compte</td></tr>
+          <tr><td><code>expires_at</code></td><td class="opt">Non</td><td>Durée de validité en heures. Par défaut : 12 h.</td></tr>
+        </tbody>
+      </table>
+      <div class="note">
+        <p>Le token n'est affiché qu'une fois. Conservez-le dans un coffre de secrets ou une variable d'environnement, jamais dans une URL, un dépôt de code ou un log.</p>
+        <p>Réutilisez le même token jusqu'à son expiration : chaque demande en crée un nouveau. Une fois expiré, l'API répond 401 et il faut en générer un autre.</p>
+      </div>
+    </div>
+    <div class="pair">
+      <div class="card">
+        <div class="bar"><span>POST /api/v1/auth/tokens</span><button class="copy" data-copy="tok-req">Copier</button></div>
+        <pre id="tok-req">curl --location 'https://{host}/api/v1/auth/tokens' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{
+    "email": "{email}",
+    "password": "{mot_de_passe}",
+    "expires_at": 24
+  }'</pre>
+      </div>
+      <div class="card">
+        <div class="bar"><span>Réponse · 200</span></div>
+        <pre>{
+  <span class="k">"token"</span>: <span class="s">"12|aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcd"</span>,
+  <span class="k">"token_name"</span>: <span class="s">"api_token"</span>,
+  <span class="k">"expires_at"</span>: <span class="s">"2026-12-18T20:14:24.013976Z"</span>
+}</pre>
+      </div>
+      <p style="font-size:14.5px;color:var(--mute);margin:4px 0 0">Identifiants incorrects : <span class="st e">422</span> <code>Adresse e-mail ou mot de passe invalide</code></p>
+    </div>
+  </div>
+</section>
+
+<section id="appel">
+  <h2>2. Appeler l'API</h2>
+  <p>Ajoutez le token dans l'en-tête <code>Authorization</code>, et l'en-tête <code>Accept: application/json</code> pour recevoir les erreurs au format JSON.</p>
+  <div class="card" style="margin-top:16px">
+    <div class="bar"><span>POST /api/v1/external/market-value-calculate</span><button class="copy" data-copy="call-req">Copier</button></div>
+    <pre id="call-req">curl --location 'https://{host}/api/v1/external/market-value-calculate' \
+  --header 'Authorization: Bearer {token}' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{
+    "brand": "Toyota",
+    "vehicle_model": "Corolla",
+    "vehicle_genre": "Voiture Particulière",
+    "usage": "Privé / Personnel",
+    "vehicle_energy": "ESSENCE",
+    "first_entry_into_circulation_date": "2021-03-15",
+    "vehicle_mileage": 60000
+  }'</pre>
+  </div>
+  <h3>Réponse</h3>
+  <table class="stack">
+    <thead><tr><th>Champ</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>data.vehicle_market_value</code></td><td>Valeur vénale du véhicule, tenant compte de son âge, de son kilométrage et de l'éventuelle incidence marché.</td></tr>
+      <tr><td><code>data.price</code></td><td>Valeur à neuf retenue comme base du calcul (voir <a href="#valeur-neuve">§4</a>).</td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:14px;color:var(--mute)">Exemple chiffré à titre d'illustration.</p>
+</section>
+
+<section id="parametres">
+  <h2>3. Paramètres</h2>
+  <table class="stack">
+    <thead><tr><th>Champ</th><th>Requis</th><th>Format</th><th>Description</th></tr></thead>
+    <tbody id="params"></tbody>
+  </table>
+  <h3>Comment les libellés sont reconnus</h3>
+  <div class="tiles">
+    <div><strong>Casse et accents ignorés</strong><p><code>voiture particuliere</code> correspond à « Voiture Particulière ». Les espaces au début et à la fin sont aussi ignorés.</p></div>
+    <div><strong>Codes acceptés</strong><p>Le code peut remplacer le libellé : <code>VE02</code> pour GASOIL, <code>VP</code> pour Voiture Particulière.</p></div>
+    <div><strong>Modèle dans sa marque</strong><p>Le modèle n'est cherché que parmi ceux de la marque indiquée.</p></div>
+  </div>
+  <div class="cols">
+    <div>
+      <h3>Énergies</h3>
+      <table class="stack"><thead><tr><th>Code</th><th>Libellé</th></tr></thead><tbody id="energies"></tbody></table>
+    </div>
+    <div>
+      <h3>Genres</h3>
+      <table class="stack"><thead><tr><th>Code</th><th>Libellé</th></tr></thead><tbody id="genres"></tbody></table>
+    </div>
+  </div>
+  <p style="margin-top:14px">Les listes complètes sont disponibles sans authentification : <code>GET /api/v1/external/brands</code>, <code>/vehicle-models</code>, <code>/vehicle-genres</code> et <code>/usages</code>.</p>
+</section>
+
+<section id="valeur-neuve">
+  <h2>4. Choix de la valeur à neuf</h2>
+  <p>Un même modèle peut exister en plusieurs versions, chacune avec des prix relevés à différentes dates. L'API retient <strong>le prix dont la date est la plus proche de la mise en circulation</strong>, avant ou après. À écart égal, c'est le plus récent qui l'emporte.</p>
+  <p style="color:var(--mute);font-size:15px">Exemple pour un véhicule mis en circulation le 15/03/2021 :</p>
+  <div class="dist" id="dist"></div>
+</section>
+
+<section id="calcul">
+  <h2>5. Comment la valeur est calculée</h2>
+  <ol class="flow">
+    <li><div><strong>Âge du véhicule</strong>, en mois, entre la mise en circulation et la date d'expertise (aujourd'hui par défaut).</div></li>
+    <li><div><strong>Dépréciation selon l'âge</strong>, d'après les barèmes du genre et de l'usage. Au-delà des barèmes, une dépréciation forfaitaire de 90 % s'applique.</div></li>
+    <li><div><strong>Incidence kilométrique</strong> : le véhicule gagne de la valeur s'il a moins roulé que la moyenne de son genre et de son usage, et en perd dans le cas contraire. Cet ajustement est plafonné à la moitié de la valeur après dépréciation.</div></li>
+    <li><div><strong>Incidence marché</strong> (facultative) : un pourcentage de la valeur à neuf, positif ou négatif, passé dans <code>market_incidence_rate</code>.</div></li>
+  </ol>
+  <p>Chaque calcul est enregistré avec son détail (âge, taux, incidences), et un rapport PDF est produit.</p>
+</section>
+
+<section id="credit">
+  <h2>6. Crédit</h2>
+  <div class="tiles">
+    <div><div class="big">1 crédit</div><p>consommé par calcul réussi, sur le solde de l'organisation du compte.</p></div>
+    <div><div class="big">0 crédit</div><p>pour un appel refusé : libellé introuvable, prix manquant, paramètre invalide.</p></div>
+    <div><div class="big">422</div><p>quand le solde est insuffisant : « Vous n'avez pas assez de crédit pour effectuer cette action ».</p></div>
+  </div>
+</section>
+
+<section id="erreurs">
+  <h2>7. Erreurs</h2>
+  <table class="stack">
+    <thead><tr><th>Code</th><th>Cas</th><th>Format de la réponse</th></tr></thead>
+    <tbody>
+      <tr><td><span class="st e">401</span></td><td>Token absent, invalide ou expiré</td><td><code>{"message": "Unauthenticated."}</code></td></tr>
+      <tr><td><span class="st e">422</span></td><td>Paramètre manquant ou mal formé</td><td><code>{"message": "…", "errors": {"champ": ["message"]}}</code></td></tr>
+      <tr><td><span class="st e">422</span></td><td>Véhicule non reconnu ou calcul impossible</td><td><code>{"errors": [{"status": 422, "title": "…", "detail": "message"}]}</code></td></tr>
+    </tbody>
+  </table>
+  <h3>Messages possibles</h3>
+  <p>Le message se trouve dans <code>errors[0].detail</code>.</p>
+  <table class="stack">
+    <thead><tr><th>Message</th><th>Que faire</th></tr></thead>
+    <tbody id="errs"></tbody>
+  </table>
+</section>
+
+</main>
+<footer><div class="wrap">Les exemples de cette page (véhicule, montants, token) sont fictifs. Remplacez <code>{host}</code>, <code>{email}</code>, <code>{mot_de_passe}</code> et <code>{token}</code> par vos valeurs.</div></footer>
+
+<script>
+{
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const params = [
+    ['brand', 1, 'texte', 'Marque (libellé ou code)'],
+    ['vehicle_model', 1, 'texte', 'Modèle, dans la marque indiquée'],
+    ['vehicle_genre', 1, 'texte', 'Genre du véhicule'],
+    ['usage', 1, 'texte', 'Usage du véhicule'],
+    ['vehicle_energy', 1, 'texte', 'Énergie'],
+    ['first_entry_into_circulation_date', 1, 'AAAA-MM-JJ', 'Date de première mise en circulation, au plus aujourd\'hui'],
+    ['vehicle_mileage', 1, 'entier ≥ 0', 'Kilométrage au compteur'],
+    ['expertise_date', 0, 'AAAA-MM-JJ', 'Date de référence du calcul, après la mise en circulation. Par défaut : aujourd\'hui.'],
+    ['market_incidence_rate', 0, 'nombre', 'Incidence marché en %, positive ou négative. Par défaut : 0.'],
+    ['license_plate', 0, 'texte', 'Immatriculation, reprise dans le rapport'],
+    ['serial_number', 0, 'texte', 'Numéro de série ou de châssis, repris dans le rapport'],
+    ['insured', 0, 'texte', 'Nom de l\'assuré, repris dans le rapport']
+  ];
+  document.getElementById('params').innerHTML = params.map(([n, r, f, d]) =>
+    `<tr><td><code>${n}</code></td><td class="${r ? 'req' : 'opt'}">${r ? 'Oui' : 'Non'}</td><td>${esc(f)}</td><td>${esc(d)}</td></tr>`).join('');
+
+  const pairs = (id, rows) => document.getElementById(id).innerHTML = rows.map(([c, l]) => `<tr><td><code>${c}</code></td><td>${esc(l)}</td></tr>`).join('');
+  pairs('energies', [['VE01','ESSENCE'],['VE02','GASOIL'],['VE03','ELECTRIQUE'],['VE04','HYBRIDE']]);
+  pairs('genres', [['VP','Voiture Particulière'],['CTTE','Camionnette'],['CAM','Camion'],['TCP','Transport en Commun de Personnes'],['MT','Motocyclette'],['REM','Remorque'],['TRR','Tracteur Routier'],['ENG','Engin Spécial'],['VASP','Véhicule Automoteur Spécialisé'],['CITE','Citerne']]);
+
+  const prices = [
+    ['Version 1', '10/01/2019', '10 000 000', 795],
+    ['Version 2', '01/05/2021', '12 000 000', 47, 1],
+    ['Version 1', '01/06/2022', '11 000 000', 443]
+  ];
+  const max = Math.max(...prices.map(p => p[3]));
+  document.getElementById('dist').innerHTML = prices.map(([v, d, val, days, win]) =>
+    `<div class="row${win ? ' win' : ''}"><span>${v}<br><small>${d}</small></span>` +
+    `<div class="track"><div class="fill" style="width:${Math.max(18, days / max * 100)}%">${days} jours d'écart${win ? ' · retenu' : ''}</div></div>` +
+    `<span>${val}</span></div>`).join('');
+
+  const errs = [
+    ['Marque introuvable : …', 'Vérifier l\'orthographe, ou utiliser la liste des marques.'],
+    ['Modèle introuvable pour la marque … : …', 'Le modèle n\'existe pas dans cette marque : vérifier la liste des modèles de la marque.'],
+    ['Genre de véhicule introuvable : …', 'Utiliser un libellé ou un code du tableau des genres.'],
+    ['Usage introuvable : …', 'Utiliser un usage de la liste des usages.'],
+    ['Énergie introuvable : …', 'Utiliser un libellé ou un code du tableau des énergies.'],
+    ['L\'usage … n\'est pas défini pour le genre …', 'Cet usage n\'existe pas pour ce genre : choisir un autre usage.'],
+    ['Aucune caractéristique pour …', 'Aucune version de ce modèle n\'existe avec cette énergie, ce genre et cet usage.'],
+    ['Aucun prix enregistré pour …', 'Le modèle est connu mais n\'a pas encore de prix : contacter le support.'],
+    ['Impossible de calculer la dépreciation de ce usage de véhicle', 'Les barèmes de ce genre et de cet usage sont incomplets : contacter le support.'],
+    ['Vous n\'avez pas assez de crédit pour effectuer cette action', 'Recharger le crédit de l\'organisation.']
+  ];
+  document.getElementById('errs').innerHTML = errs.map(([m, a]) => `<tr><td><code>${esc(m)}</code></td><td>${esc(a)}</td></tr>`).join('');
+
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('.copy');
+    if (!b) return;
+    const text = document.getElementById(b.dataset.copy).textContent;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copié'; }
+    catch { b.textContent = 'Copie impossible'; }
+    setTimeout(() => b.textContent = 'Copier', 1600);
+  });
+}
+</script>
+</body>
+</html>
