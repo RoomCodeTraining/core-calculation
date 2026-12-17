@@ -11,7 +11,6 @@ use App\Http\Requests\Order\CreateOrderRequest;
 use App\Http\Requests\Order\RejectOrderRequest;
 use App\Http\Requests\Order\UpdateOrderRequest;
 use App\Http\Resources\Order\OrderResource;
-use App\Models\AppSetting;
 use App\Models\Entity;
 use App\Models\Order;
 use App\Models\Receipt;
@@ -20,10 +19,12 @@ use App\Models\Status;
 use App\Models\Transaction;
 use App\Models\TransactionType;
 use App\Models\User;
+use App\Support\UniqueReference;
 use Carbon\Carbon;
 use Essa\APIToolKit\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @group Gestion des commandes de crédit
@@ -86,20 +87,13 @@ class OrderController extends Controller
      */
     public function store(CreateOrderRequest $request): JsonResponse
     {
-        $now = Carbon::now();
-        $annee = date("Y");
-        $mois_jour_heure = date("mdH");
-        $time = date("is");
-        $today = $annee.'_'.$mois_jour_heure.'_'.$time;
-        $reference = 'ORD'.$today;
-
         $order = Order::create([
-            'reference' => $reference,
+            'reference' => UniqueReference::for(Order::class, 'ORD'.date('Y_mdH_is'), '_'),
             'quantity' => $request->quantity,
             'entity_id' => auth()->user()->entity_id,
             'created_by' => auth()->user()->id,
             'updated_by' => auth()->user()->id,
-            'status_id' => Status::where('code', StatusEnum::PENDING)->first()->id,
+            'status_id' => $this->statusId(StatusEnum::PENDING),
         ]);
 
         return $this->responseCreated('Order created successfully', new OrderResource($order->load('entity', 'status', 'createdBy')));
@@ -123,69 +117,83 @@ class OrderController extends Controller
      */
     public function update(UpdateOrderRequest $request, $id): JsonResponse
     {
-        $order = Order::accessibleBy(auth()->user())->findOrFail(Order::keyFromHashId($id));
+        $order = $this->findAccessibleOrder($id);
 
-        if($order->status_id == Status::where('code', StatusEnum::PENDING)->first()->id){
-            $order->update([
-                'quantity' => $request->quantity,
-                'status_id' => Status::where('code', StatusEnum::PENDING)->first()->id,
-                'updated_by' => auth()->user()->id,
-            ]);
-            return $this->responseSuccess('Order updated Successfully', new OrderResource($order->load('entity', 'status', 'createdBy', 'updatedBy')));
+        if (! $this->isPending($order)) {
+            return $this->responseUnprocessable("Impossible de mettre à jour la commande de crédit", null);
         }
 
-        return $this->responseUnprocessable("Impossible de mettre à jour la commande de crédit", null);
+        $order->update([
+            'quantity' => $request->quantity,
+            'updated_by' => auth()->user()->id,
+        ]);
+
+        return $this->responseSuccess('Order updated Successfully', new OrderResource($order->load('entity', 'status', 'createdBy', 'updatedBy')));
     }
 
     /**
      * Valider une commande de crédit
      *
+     * Crée une transaction de dépôt et un reçu de crédit.
+     *
      * @authenticated
      */
     public function validate($id): JsonResponse
     {
-        $order = Order::accessibleBy(auth()->user())->findOrFail(Order::keyFromHashId($id));
+        $orderId = $this->findAccessibleOrder($id)->id;
 
-        if($order->status_id == Status::where('code', StatusEnum::PENDING)->first()->id){
+        $order = DB::transaction(function () use ($orderId) {
+            // Verrou : deux validations simultanées ne peuvent pas créer deux dépôts.
+            $order = Order::lockForUpdate()->find($orderId);
+
+            if (! $order || ! $this->isPending($order)) {
+                return null;
+            }
+
+            $userId = auth()->user()->id;
+
             $order->update([
-                'status_id' => Status::where('code', StatusEnum::VALIDATED)->first()->id,
-                'validated_by' => auth()->user()->id,
+                'status_id' => $this->statusId(StatusEnum::VALIDATED),
+                'validated_by' => $userId,
                 'validated_at' => Carbon::now(),
-                'updated_by' => auth()->user()->id,
+                'updated_by' => $userId,
             ]);
 
-            $amount_excluding_tax = AppSetting::where('code', 'credit_cost')->first()->value * ($order->quantity ?? 0);
-            $amount_tax = $amount_excluding_tax * AppSetting::where('code', 'tax_rate')->first()->value / 100;
-            $amount = $amount_excluding_tax + $amount_tax;
+            ['amount_excluding_tax' => $amountExcludingTax, 'amount_tax' => $amountTax, 'amount' => $amount]
+                = Order::computeAmounts($order->quantity);
 
             $transaction = Transaction::create([
-                'reference' => 'TR-'.date('YmdHis'),
+                'reference' => UniqueReference::for(Transaction::class, 'TR-'.date('YmdHis')),
                 'entity_id' => $order->entity_id,
                 'order_id' => $order->id,
-                'transaction_type_id' => TransactionType::where('code', TransactionTypeEnum::DEPOSIT)->first()->id,
+                'transaction_type_id' => TransactionType::where('code', TransactionTypeEnum::DEPOSIT)->firstOrFail()->id,
                 'quantity' => $order->quantity,
                 'amount' => $amount,
                 'description' => 'Commande de crédit validée',
-                'status_id' => Status::where('code', StatusEnum::PERFORMED)->first()->id,
-                'created_by' => auth()->user()->id,
-                'updated_by' => auth()->user()->id,
+                'status_id' => $this->statusId(StatusEnum::PERFORMED),
+                'created_by' => $userId,
+                'updated_by' => $userId,
             ]);
-    
-            $receipt = Receipt::create([
+
+            Receipt::create([
                 'transaction_id' => $transaction->id,
-                'receipt_type_id' => ReceiptType::where('code', ReceiptTypeEnum::CREDIT)->first()->id,
-                'amount_excluding_tax' => $amount_excluding_tax,
-                'amount_tax' => $amount_tax,
+                'receipt_type_id' => ReceiptType::where('code', ReceiptTypeEnum::CREDIT)->firstOrFail()->id,
+                'amount_excluding_tax' => $amountExcludingTax,
+                'amount_tax' => $amountTax,
                 'amount' => $amount,
-                'status_id' => Status::where('code', StatusEnum::ACTIVE)->first()->id,
-                'created_by' => auth()->user()->id,
-                'updated_by' => auth()->user()->id,
+                'status_id' => $this->statusId(StatusEnum::ACTIVE),
+                'created_by' => $userId,
+                'updated_by' => $userId,
             ]);
 
-            return $this->responseSuccess('Order validated Successfully', new OrderResource($order->load('entity', 'status', 'validatedBy', 'createdBy', 'updatedBy')));
-        } 
+            return $order;
+        });
 
-        return $this->responseUnprocessable("Impossible de valider la commande de crédit", null);
+        if (! $order) {
+            return $this->responseUnprocessable("Impossible de valider la commande de crédit", null);
+        }
+
+        return $this->responseSuccess('Order validated Successfully', new OrderResource($order->load('entity', 'status', 'transactions', 'validatedBy', 'createdBy', 'updatedBy')));
     }
 
     /**
@@ -195,17 +203,21 @@ class OrderController extends Controller
      */
     public function cancel(CancelOrderRequest $request, $id): JsonResponse
     {
-        $order = Order::accessibleBy(auth()->user())->findOrFail(Order::keyFromHashId($id));
+        $order = $this->findAccessibleOrder($id);
 
-        if($order->status_id == Status::where('code', StatusEnum::PENDING)->first()->id){
-            $order->update([
-                'status_id' => Status::where('code', StatusEnum::CANCELLED)->first()->id,
-                'cancelled_by' => auth()->user()->id,
-                'cancelled_at' => Carbon::now(),
-                'updated_by' => auth()->user()->id,
-            ]);
-            return $this->responseSuccess('Order canceled Successfully', new OrderResource($order->load('entity', 'status', 'cancelledBy', 'createdBy', 'updatedBy')));
+        if (! $this->isPending($order)) {
+            return $this->responseUnprocessable("Impossible d'annuler la commande de crédit", null);
         }
+
+        $order->update([
+            'status_id' => $this->statusId(StatusEnum::CANCELLED),
+            'cancelled_by' => auth()->user()->id,
+            'cancelled_at' => Carbon::now(),
+            'cancellation_reason' => $request->cancellation_reason,
+            'updated_by' => auth()->user()->id,
+        ]);
+
+        return $this->responseSuccess('Order canceled Successfully', new OrderResource($order->load('entity', 'status', 'cancelledBy', 'createdBy', 'updatedBy')));
     }
 
     /**
@@ -215,19 +227,37 @@ class OrderController extends Controller
      */
     public function reject(RejectOrderRequest $request, $id): JsonResponse
     {
-        $order = Order::accessibleBy(auth()->user())->findOrFail(Order::keyFromHashId($id));
+        $order = $this->findAccessibleOrder($id);
 
-        if($order->status_id == Status::where('code', StatusEnum::PENDING)->first()->id){
-            $order->update([
-                'status_id' => Status::where('code', StatusEnum::REJECTED)->first()->id,
-                'rejected_by' => auth()->user()->id,
-                'rejected_at' => Carbon::now(),
-                'updated_by' => auth()->user()->id,
-            ]);
-            return $this->responseSuccess('Order rejected Successfully', new OrderResource($order->load('entity', 'status', 'rejectedBy', 'createdBy', 'updatedBy')));
+        if (! $this->isPending($order)) {
+            return $this->responseUnprocessable("Impossible de rejeter la commande de crédit", null);
         }
-        return $this->responseUnprocessable("Impossible de rejeter la commande de crédit", null);
+
+        $order->update([
+            'status_id' => $this->statusId(StatusEnum::REJECTED),
+            'rejected_by' => auth()->user()->id,
+            'rejected_at' => Carbon::now(),
+            'rejection_reason' => $request->rejection_reason,
+            'updated_by' => auth()->user()->id,
+        ]);
+
+        return $this->responseSuccess('Order rejected Successfully', new OrderResource($order->load('entity', 'status', 'rejectedBy', 'createdBy', 'updatedBy')));
     }
 
-   
+    private function findAccessibleOrder($hashId): Order
+    {
+        return Order::accessibleBy(auth()->user())->findOrFail(Order::keyFromHashId($hashId));
+    }
+
+    private function isPending(Order $order): bool
+    {
+        return (int) $order->status_id === $this->statusId(StatusEnum::PENDING);
+    }
+
+    private function statusId(StatusEnum $status): int
+    {
+        static $ids = [];
+
+        return $ids[$status->value] ??= Status::where('code', $status)->firstOrFail()->id;
+    }
 }

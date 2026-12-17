@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Support\UniqueReference;
 use App\Enums\ReceiptTypeEnum;
 use App\Enums\StatusEnum;
 use App\Http\Controllers\Controller;
@@ -100,7 +101,7 @@ class TransactionController extends Controller
         }
 
         $transaction = Transaction::create([
-            'reference' => 'TR-'.date('YmdHis'),
+            'reference' => UniqueReference::for(Transaction::class, 'TR-'.date('YmdHis')),
             'entity_id' => $request->entity_id,
             'transaction_type_id' => $request->transaction_type_id,
             'quantity' => $request->quantity,

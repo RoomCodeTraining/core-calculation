@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\DepreciationTable\CreateDepreciationTableRequest;
 use App\Http\Requests\DepreciationTable\CreateMarketValueRequest;
 use App\Http\Requests\DepreciationTable\CreateTheoricalMarketValueRequest;
+use App\Http\Requests\DepreciationTable\CreateTheoricalMarketValueByLabelsRequest;
 use App\Http\Requests\DepreciationTable\UpdateDepreciationTableRequest;
 use App\Http\Resources\Calculation\CalculationResource;
 use App\Http\Resources\DepreciationTable\DepreciationTableResource;
@@ -28,8 +29,11 @@ use App\Models\VehicleCharacteristic;
 use App\Models\VehicleEnergy;
 use App\Models\VehicleGenre;
 use App\Models\AppSetting;
+use App\Models\Brand;
+use App\Models\VehicleModel;
 use App\Models\VehicleGenreUsage;
 use App\Services\MarketValue\MarketValueService;
+use App\Support\UniqueReference;
 use Carbon\Carbon;
 use Essa\APIToolKit\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -96,61 +100,14 @@ class DepreciationTableController extends Controller
         $vehicle_new_value = $price?->value ?? 0;
         $marketValueService = app(MarketValueService::class);
         $result = $marketValueService->calculateTheoreticalMarketValue($vehicleGenreUsage->id, $vehicleCharacteristic->vehicle_energy_id, $vehicle_new_value, $request->vehicle_mileage, $request->first_entry_into_circulation_date, $request->expertise_date);
-        $result = (object) $result;
+        $result = $this->buildEvaluation($result, $request->vehicle_mileage, $request->market_incidence_rate);
 
-        if($result->theorical_depreciation_rate <= 0)
-        {
+        if ($result === null) {
             return $this->responseUnprocessable('Impossible de calculer la dépreciation de ce usage de véhicle');
         }
 
-        $kilometric_incidence = 0;
-        $is_up = null;
-        if ($result->vehicle_energy->code == 'VE01') {
-            $max_mileage_essence_per_month = $result->vehicle_genre_usage->max_mileage_essence_per_year ? $result->vehicle_genre_usage->max_mileage_essence_per_year / 12 : $result->vehicle_genre_usage->vehicleGenre->max_mileage_essence_per_year / 12;
-            $kilometric_incidence = (($max_mileage_essence_per_month * $result->month_diff) - $request->vehicle_mileage) * 25;
-        } else {
-            $max_mileage_diesel_per_month = $result->vehicle_genre_usage->max_mileage_diesel_per_year ? $result->vehicle_genre_usage->max_mileage_diesel_per_year / 12 : $result->vehicle_genre_usage->vehicleGenre->max_mileage_diesel_per_year / 12;
-            $kilometric_incidence = (($max_mileage_diesel_per_month * $result->month_diff) - $request->vehicle_mileage) * 40;
-        }
-
-        if ($kilometric_incidence > 0) {
-            $is_up = true;
-        } else {
-            $is_up = false;
-            $kilometric_incidence = -1 * $kilometric_incidence;
-        }
-
-        $market_incidence_rate = $request->market_incidence_rate ?? 0;
-
-        $market_incidence = ceil($result->vehicle_new_value * $market_incidence_rate / 100);
-
-        if($kilometric_incidence > ($result->theorical_vehicle_market_value / 2)){
-            $kilometric_incidence = $result->theorical_vehicle_market_value / 2;
-        }
-        
-        $vehicle_market_value = $is_up ? $result->theorical_vehicle_market_value + $market_incidence + $kilometric_incidence : $result->theorical_vehicle_market_value + $market_incidence - $kilometric_incidence;
-        $depreciation_rate = $result->vehicle_new_value > 0 ? number_format(100 - ($vehicle_market_value * 100 / $result->vehicle_new_value), 2, ',', '') : 0;
-        $depreciation_rate = floatval(str_replace(',', '.', $depreciation_rate));
-
-        $result = [
-            'expertise_date' => $result->expertise_date,
-            'first_entry_into_circulation_date' => $result->first_entry_into_circulation_date,
-            'vehicle_new_value' => $result->vehicle_new_value,
-            'year_diff' => $result->year_diff,
-            'month_diff' => $result->month_diff,
-            'vehicle_age' => $result->vehicle_age,
-            'theorical_depreciation_rate' => $result->theorical_depreciation_rate,
-            'theorical_vehicle_market_value' => $result->theorical_vehicle_market_value,
-            'is_up' => $is_up,
-            'market_incidence_rate' => $market_incidence_rate,
-            'market_incidence' => $market_incidence,
-            'kilometric_incidence' => $kilometric_incidence,
-            'depreciation_rate' => $depreciation_rate,
-            'vehicle_market_value' =>  ceil($result->vehicle_new_value - ($result->vehicle_new_value * $depreciation_rate / 100))
-        ];
-
         $calculation = Calculation::with('entity', 'vehicleCharacteristic', 'vehicleCharacteristic.vehicleEnergy', 'vehicleCharacteristic.vehicleGenreUsages', 'vehicleCharacteristic.vehicleGenreUsages.vehicleGenre', 'vehicleCharacteristic.vehicleGenreUsages.usage')->create([
-            'reference' => 'EV-'.date('YmdHis'),
+            'reference' => UniqueReference::for(Calculation::class, 'EV-'.date('YmdHis')),
             'license_plate' => $request->license_plate,
             'mileage' => $request->vehicle_mileage,
             'serial_number' => $request->serial_number,
@@ -170,7 +127,7 @@ class DepreciationTableController extends Controller
         dispatch(new GenerateEvaluationReportPdfJob($calculation, $vehicleGenreUsage));
 
         $transaction = Transaction::create([
-            'reference' => 'TR-'.date('YmdHis'),
+            'reference' => UniqueReference::for(Transaction::class, 'TR-'.date('YmdHis')),
             'transaction_type_id' => TransactionType::where('code', TransactionTypeEnum::DEPOSIT)->first()->id,
             'quantity' => 1,
             'amount' => AppSetting::where('code', 'credit_cost')->first()->value ?? config('services.settings.transaction_cost', 100),
@@ -210,61 +167,14 @@ class DepreciationTableController extends Controller
         $vehicle_new_value = $price?->value ?? 0;
         $marketValueService = app(MarketValueService::class);
         $result = $marketValueService->calculateTheoreticalMarketValue($vehicleGenreUsage->id, $vehicleCharacteristic->vehicle_energy_id, $vehicle_new_value, $request->vehicle_mileage, $request->first_entry_into_circulation_date, $request->expertise_date);
-        $result = (object) $result;
+        $result = $this->buildEvaluation($result, $request->vehicle_mileage, $request->market_incidence_rate);
 
-        if($result->theorical_depreciation_rate <= 0)
-        {
+        if ($result === null) {
             return $this->responseUnprocessable('Impossible de calculer la dépreciation de ce usage de véhicle');
         }
 
-        $kilometric_incidence = 0;
-        $is_up = null;
-        if ($result->vehicle_energy->code == 'VE01') {
-            $max_mileage_essence_per_month = $result->vehicle_genre_usage->max_mileage_essence_per_year ? $result->vehicle_genre_usage->max_mileage_essence_per_year / 12 : $result->vehicle_genre_usage->vehicleGenre->max_mileage_essence_per_year / 12;
-            $kilometric_incidence = (($max_mileage_essence_per_month * $result->month_diff) - $request->vehicle_mileage) * 25;
-        } else {
-            $max_mileage_diesel_per_month = $result->vehicle_genre_usage->max_mileage_diesel_per_year ? $result->vehicle_genre_usage->max_mileage_diesel_per_year / 12 : $result->vehicle_genre_usage->vehicleGenre->max_mileage_diesel_per_year / 12;
-            $kilometric_incidence = (($max_mileage_diesel_per_month * $result->month_diff) - $request->vehicle_mileage) * 40;
-        }
-
-        if ($kilometric_incidence > 0) {
-            $is_up = true;
-        } else {
-            $is_up = false;
-            $kilometric_incidence = -1 * $kilometric_incidence;
-        }
-
-        $market_incidence_rate = $request->market_incidence_rate ?? 0;
-
-        $market_incidence = ceil($result->vehicle_new_value * $market_incidence_rate / 100);
-
-        if($kilometric_incidence > ($result->theorical_vehicle_market_value / 2)){
-            $kilometric_incidence = $result->theorical_vehicle_market_value / 2;
-        }
-        
-        $vehicle_market_value = $is_up ? $result->theorical_vehicle_market_value + $market_incidence + $kilometric_incidence : $result->theorical_vehicle_market_value + $market_incidence - $kilometric_incidence;
-        $depreciation_rate = $result->vehicle_new_value > 0 ? number_format(100 - ($vehicle_market_value * 100 / $result->vehicle_new_value), 2, ',', '') : 0;
-        $depreciation_rate = floatval(str_replace(',', '.', $depreciation_rate));
-
-        $result = [
-            'expertise_date' => $result->expertise_date,
-            'first_entry_into_circulation_date' => $result->first_entry_into_circulation_date,
-            'vehicle_new_value' => $result->vehicle_new_value,
-            'year_diff' => $result->year_diff,
-            'month_diff' => $result->month_diff,
-            'vehicle_age' => $result->vehicle_age,
-            'theorical_depreciation_rate' => $result->theorical_depreciation_rate,
-            'theorical_vehicle_market_value' => $result->theorical_vehicle_market_value,
-            'is_up' => $is_up,
-            'market_incidence_rate' => $market_incidence_rate,
-            'market_incidence' => $market_incidence,
-            'kilometric_incidence' => $kilometric_incidence,
-            'depreciation_rate' => $depreciation_rate,
-            'vehicle_market_value' =>  ceil($result->vehicle_new_value - ($result->vehicle_new_value * $depreciation_rate / 100))
-        ];
-
         $calculation = Calculation::with('entity', 'vehicleCharacteristic', 'vehicleCharacteristic.vehicleEnergy', 'vehicleCharacteristic.vehicleGenreUsages', 'vehicleCharacteristic.vehicleGenreUsages.vehicleGenre', 'vehicleCharacteristic.vehicleGenreUsages.usage')->create([
-            'reference' => 'EV-'.date('YmdHis'),
+            'reference' => UniqueReference::for(Calculation::class, 'EV-'.date('YmdHis')),
             'license_plate' => $request->license_plate,
             'mileage' => $request->vehicle_mileage,
             'serial_number' => $request->serial_number,
@@ -410,5 +320,190 @@ class DepreciationTableController extends Controller
         return $this->responseDeleted();
     }
 
-   
+    /**
+     * Calculer la valeur vénale théorique d'un véhicule à partir des libellés
+     *
+     * Même calcul que calculate_theoretical_market_value, mais le véhicule est
+     * désigné par les libellés de la marque, du modèle, du genre, de l'usage et
+     * de l'énergie. La valeur à neuf est le prix dont la date est la plus proche
+     * de la date de première mise en circulation, parmi les caractéristiques
+     * (versions) qui correspondent.
+     *
+     * @authenticated
+     */
+    public function calculate_theoretical_market_value_by_labels(CreateTheoricalMarketValueByLabelsRequest $request): JsonResponse
+    {
+        $credit = Transaction::where('entity_id', auth()->user()->entity_id)->where('status_id', Status::where('code', StatusEnum::PERFORMED)->first()->id)->sum('quantity') - Calculation::where('entity_id', auth()->user()->entity_id)->where('status_id', Status::where('code', StatusEnum::SUCCESS)->first()->id)->count();
+
+        $entity_type = EntityType::where('id',Entity::where('id', auth()->user()->entity_id)->first()->entity_type_id)->first();
+
+        if($credit < 0 && $entity_type->code == EntityTypeEnum::ORGANIZATION->value){
+            return $this->responseUnprocessable('Vous n\'avez pas assez de crédit pour effectuer cette action');
+        }
+
+        $brand = $this->findByLabel(Brand::query(), $request->brand);
+        if (! $brand) {
+            return $this->responseUnprocessable("Marque introuvable : {$request->brand}");
+        }
+
+        $vehicleModel = $this->findByLabel(VehicleModel::where('brand_id', $brand->id), $request->vehicle_model);
+        if (! $vehicleModel) {
+            return $this->responseUnprocessable("Modèle introuvable pour la marque {$brand->label} : {$request->vehicle_model}");
+        }
+
+        $vehicleGenre = $this->findByLabel(VehicleGenre::query(), $request->vehicle_genre);
+        if (! $vehicleGenre) {
+            return $this->responseUnprocessable("Genre de véhicule introuvable : {$request->vehicle_genre}");
+        }
+
+        $usage = $this->findByLabel(Usage::query(), $request->usage);
+        if (! $usage) {
+            return $this->responseUnprocessable("Usage introuvable : {$request->usage}");
+        }
+
+        $vehicleEnergy = $this->findByLabel(VehicleEnergy::query(), $request->vehicle_energy);
+        if (! $vehicleEnergy) {
+            return $this->responseUnprocessable("Énergie introuvable : {$request->vehicle_energy}");
+        }
+
+        $vehicleGenreUsage = VehicleGenreUsage::with('vehicleGenre', 'usage')->where('vehicle_genre_id', $vehicleGenre->id)->where('usage_id', $usage->id)->first();
+        if (! $vehicleGenreUsage) {
+            return $this->responseUnprocessable("L'usage {$usage->label} n'est pas défini pour le genre {$vehicleGenre->label}");
+        }
+
+        $vehicleCharacteristicIds = VehicleCharacteristic::where('vehicle_model_id', $vehicleModel->id)
+            ->where('vehicle_energy_id', $vehicleEnergy->id)
+            ->whereHas('vehicleGenreUsages', fn ($query) => $query->where('vehicle_genre_usages.id', $vehicleGenreUsage->id))
+            ->pluck('id');
+
+        if ($vehicleCharacteristicIds->isEmpty()) {
+            return $this->responseUnprocessable("Aucune caractéristique pour {$brand->label} {$vehicleModel->label} ({$vehicleEnergy->label}, {$vehicleGenre->label} / {$usage->label})");
+        }
+
+        // Prix le plus proche de la date de mise en circulation ; à écart égal, le plus récent.
+        $circulationDate = Carbon::parse($request->first_entry_into_circulation_date);
+        $price = Price::whereIn('vehicle_characteristic_id', $vehicleCharacteristicIds)
+            ->whereNotNull('date')
+            ->where('value', '>', 0)
+            ->get()
+            ->sortBy([
+                fn ($a, $b) => abs($circulationDate->diffInDays($a->date)) <=> abs($circulationDate->diffInDays($b->date)),
+                fn ($a, $b) => Carbon::parse($b->date) <=> Carbon::parse($a->date),
+            ])
+            ->first();
+
+        if (! $price) {
+            return $this->responseUnprocessable("Aucun prix enregistré pour {$brand->label} {$vehicleModel->label} ({$vehicleEnergy->label})");
+        }
+
+        $vehicleCharacteristic = VehicleCharacteristic::findOrFail($price->vehicle_characteristic_id);
+
+        $marketValueService = app(MarketValueService::class);
+        $result = $marketValueService->calculateTheoreticalMarketValue($vehicleGenreUsage->id, $vehicleEnergy->id, $price->value, $request->vehicle_mileage, $request->first_entry_into_circulation_date, $request->expertise_date);
+        $result = $this->buildEvaluation($result, $request->vehicle_mileage, $request->market_incidence_rate);
+
+        if ($result === null) {
+            return $this->responseUnprocessable('Impossible de calculer la dépreciation de ce usage de véhicle');
+        }
+
+        $calculation = Calculation::create([
+            'reference' => UniqueReference::for(Calculation::class, 'EV-'.date('YmdHis')),
+            'license_plate' => $request->license_plate,
+            'mileage' => $request->vehicle_mileage,
+            'serial_number' => $request->serial_number,
+            'first_entry_into_circulation_date' => $request->first_entry_into_circulation_date,
+            'calculation_date' => $request->expertise_date,
+            'insured' => $request->insured,
+            'evaluation' => json_encode($result),
+            'vehicle_characteristic_id' => $vehicleCharacteristic->id,
+            'entity_id' => auth()->user()->entity_id,
+            'status_id' => Status::where('code', StatusEnum::SUCCESS)->first()->id,
+            'created_by' => auth()->user()->id,
+            'updated_by' => auth()->user()->id,
+        ]);
+
+        $calculation = Calculation::with('entity', 'vehicleCharacteristic', 'vehicleCharacteristic.vehicleEnergy', 'vehicleCharacteristic.vehicleGenreUsages', 'vehicleCharacteristic.vehicleGenreUsages.vehicleGenre', 'vehicleCharacteristic.vehicleGenreUsages.usage')->where('id', $calculation->id)->first();
+
+        dispatch(new GenerateEvaluationReportPdfJob($calculation, $vehicleGenreUsage));
+
+        return $this->responseSuccess('DepreciationTable created successfully', [
+            'vehicle_market_value' => $result['vehicle_market_value'],
+            'price' => (float) $price->value,
+        ]);
+    }
+
+    /**
+     * Recherche par libellé, insensible à la casse et aux espaces en bord ;
+     * le code est accepté en repli (ex. « VE01 » pour l'énergie).
+     */
+    private function findByLabel($query, string $value)
+    {
+        $value = mb_strtolower(trim($value));
+
+        return $query->where(function ($q) use ($value) {
+            $q->whereRaw('LOWER(TRIM(label)) = ?', [$value])
+                ->orWhereRaw('LOWER(code) = ?', [$value]);
+        })->first();
+    }
+
+    /**
+     * Applique au résultat du MarketValueService l'incidence kilométrique et
+     * l'incidence marché, puis calcule le taux et la valeur vénale finale.
+     * Renvoie null si le taux de dépréciation théorique n'est pas calculable.
+     */
+    private function buildEvaluation($result, $vehicle_mileage, $market_incidence_rate_input): ?array
+    {
+        $result = (object) $result;
+
+        if($result->theorical_depreciation_rate <= 0)
+        {
+            return null;
+        }
+
+        $kilometric_incidence = 0;
+        $is_up = null;
+        if ($result->vehicle_energy->code == 'VE01') {
+            $max_mileage_essence_per_month = $result->vehicle_genre_usage->max_mileage_essence_per_year ? $result->vehicle_genre_usage->max_mileage_essence_per_year / 12 : $result->vehicle_genre_usage->vehicleGenre->max_mileage_essence_per_year / 12;
+            $kilometric_incidence = (($max_mileage_essence_per_month * $result->month_diff) - $vehicle_mileage) * 25;
+        } else {
+            $max_mileage_diesel_per_month = $result->vehicle_genre_usage->max_mileage_diesel_per_year ? $result->vehicle_genre_usage->max_mileage_diesel_per_year / 12 : $result->vehicle_genre_usage->vehicleGenre->max_mileage_diesel_per_year / 12;
+            $kilometric_incidence = (($max_mileage_diesel_per_month * $result->month_diff) - $vehicle_mileage) * 40;
+        }
+
+        if ($kilometric_incidence > 0) {
+            $is_up = true;
+        } else {
+            $is_up = false;
+            $kilometric_incidence = -1 * $kilometric_incidence;
+        }
+
+        $market_incidence_rate = $market_incidence_rate_input ?? 0;
+
+        $market_incidence = ceil($result->vehicle_new_value * $market_incidence_rate / 100);
+
+        if($kilometric_incidence > ($result->theorical_vehicle_market_value / 2)){
+            $kilometric_incidence = $result->theorical_vehicle_market_value / 2;
+        }
+        
+        $vehicle_market_value = $is_up ? $result->theorical_vehicle_market_value + $market_incidence + $kilometric_incidence : $result->theorical_vehicle_market_value + $market_incidence - $kilometric_incidence;
+        $depreciation_rate = $result->vehicle_new_value > 0 ? number_format(100 - ($vehicle_market_value * 100 / $result->vehicle_new_value), 2, ',', '') : 0;
+        $depreciation_rate = floatval(str_replace(',', '.', $depreciation_rate));
+
+        return [
+            'expertise_date' => $result->expertise_date,
+            'first_entry_into_circulation_date' => $result->first_entry_into_circulation_date,
+            'vehicle_new_value' => $result->vehicle_new_value,
+            'year_diff' => $result->year_diff,
+            'month_diff' => $result->month_diff,
+            'vehicle_age' => $result->vehicle_age,
+            'theorical_depreciation_rate' => $result->theorical_depreciation_rate,
+            'theorical_vehicle_market_value' => $result->theorical_vehicle_market_value,
+            'is_up' => $is_up,
+            'market_incidence_rate' => $market_incidence_rate,
+            'market_incidence' => $market_incidence,
+            'kilometric_incidence' => $kilometric_incidence,
+            'depreciation_rate' => $depreciation_rate,
+            'vehicle_market_value' =>  ceil($result->vehicle_new_value - ($result->vehicle_new_value * $depreciation_rate / 100))
+        ];
+    }
 }

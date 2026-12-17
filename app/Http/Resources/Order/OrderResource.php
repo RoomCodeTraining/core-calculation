@@ -6,17 +6,17 @@ use App\Http\Resources\Entity\EntityResource;
 use App\Http\Resources\Status\StatusResource;
 use App\Http\Resources\Transaction\TransactionResource;
 use App\Http\Resources\User\UserResource;
-use App\Models\AppSetting;
+use App\Models\Order;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class OrderResource extends JsonResource
 {
     public function toArray($request): array
     {
-        $amount_excluding_tax = AppSetting::where('code', 'credit_cost')->first()->value * ($this->quantity ?? 0);
-        $amount_tax = $amount_excluding_tax * AppSetting::where('code', 'tax_rate')->first()->value / 100;
-        $amount = $amount_excluding_tax + $amount_tax;
-        
+        // Commande validée : le montant figé dans la transaction de dépôt fait foi.
+        $deposit = $this->relationLoaded('transactions') ? $this->transactions->first() : null;
+        $amount = (float) ($deposit?->amount ?? Order::computeAmounts($this->quantity)['amount']);
+
         return [
             'id' => $this->hashId,
             'reference' => $this->reference,

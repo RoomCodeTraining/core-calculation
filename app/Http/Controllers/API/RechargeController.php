@@ -9,6 +9,7 @@ use App\Http\Requests\Recharge\UpdateRechargeRequest;
 use App\Http\Resources\Recharge\RechargeResource;
 use App\Mail\SendEvaluationReportMail;
 use App\Models\Order;
+use App\Support\UniqueReference;
 use App\Models\PaymentMethod;
 use App\Models\Recharge;
 use App\Models\Transaction;
@@ -82,7 +83,7 @@ class RechargeController extends Controller
         $mois_jour_heure = date("mdH");
         $time = date("is");
         $today = $annee.'_'.$mois_jour_heure.'_'.$time;
-        $reference = 'REF_'.$today;
+        $reference = UniqueReference::for(Recharge::class, 'REF_'.$today, '_');
 
         $recharge = Recharge::create([
             'reference' => $reference,

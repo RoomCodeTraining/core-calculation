@@ -70,6 +70,28 @@ class Order extends Model
         return $this->belongsTo(User::class, 'deleted_by');
     }
 
+    /**
+     * Montants HT / TVA / TTC pour une quantité de crédits, selon les paramètres
+     * actuels `credit_cost` et `tax_rate` (mis en cache pour la requête).
+     *
+     * @return array{amount_excluding_tax: float, amount_tax: float, amount: float}
+     */
+    public static function computeAmounts(?int $quantity): array
+    {
+        static $settings = null;
+
+        $settings ??= AppSetting::whereIn('code', ['credit_cost', 'tax_rate'])->pluck('value', 'code');
+
+        $amountExcludingTax = (float) $settings['credit_cost'] * ($quantity ?? 0);
+        $amountTax = $amountExcludingTax * (float) $settings['tax_rate'] / 100;
+
+        return [
+            'amount_excluding_tax' => $amountExcludingTax,
+            'amount_tax' => $amountTax,
+            'amount' => $amountExcludingTax + $amountTax,
+        ];
+    }
+
     public function newEloquentBuilder($query): OrderBuilder
     {
         return new OrderBuilder($query);

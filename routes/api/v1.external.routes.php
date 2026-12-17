@@ -19,6 +19,8 @@ Route::name('external.')->group(function () {
     Route::get('/vehicle-characteristics', [VehicleCharacteristicController::class, 'index'])->name('external.vehicle-characteristics.index');
     Route::get('/prices', [PriceController::class, 'index'])->name('prices.index');
     Route::post('/depreciation-tables/calculate-theoretical-market-value', [DepreciationTableController::class, 'calculate_theoretical_market_value_public'])->name('calculate-theoretical-market-value-public');
+    // Authentifiée : vérifie le crédit de l'entité et enregistre le Calculation.
+    Route::post('/market-value-calculate', [DepreciationTableController::class, 'calculate_theoretical_market_value_by_labels'])->middleware('auth:sanctum')->name('market-value-calculate');
     Route::get('/vehicle-characteristics/filter/all', [VehicleCharacteristicController::class, 'filterAll'])->name('external.filter-all');
     Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('payment-methods.index');
     Route::post('/recharges', [RechargeController::class, 'store'])->name('recharges.store');
