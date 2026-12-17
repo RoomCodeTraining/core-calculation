@@ -55,6 +55,16 @@ class WaveCheckoutService
         $timestamp = time();
         $signature = hash_hmac('sha256', $timestamp . $body, $secret);
 
+        $test = Http::withHeaders([
+            'Authorization' => 'Bearer ' . $this->apiKey,
+            'Wave-Signature' => "t={$timestamp},v1={$signature}",
+        ])->withBody($body, 'application/json')
+            ->post($this->baseUrl . '/checkout/sessions');
+
+        Log::error($test->json());
+
+        dd($test->json());
+
         return Http::withHeaders([
             'Authorization' => 'Bearer ' . $this->apiKey,
             'Wave-Signature' => "t={$timestamp},v1={$signature}",
