@@ -243,6 +243,10 @@ class RolesAndPermissionsSeeder extends Seeder
         $rejectOrder = Permission::create(['name' => \App\Enums\PermissionEnum::REJECT_ORDER, 'guard_name' => 'sanctum']);
         $cancelOrder = Permission::create(['name' => \App\Enums\PermissionEnum::CANCEL_ORDER, 'guard_name' => 'sanctum']);
 
+        $createRecharge = Permission::create(['name' => \App\Enums\PermissionEnum::CREATE_RECHARGE, 'guard_name' => 'sanctum']);
+        $viewRecharge = Permission::create(['name' => \App\Enums\PermissionEnum::VIEW_RECHARGE, 'guard_name' => 'sanctum']);
+        $updateRecharge = Permission::create(['name' => \App\Enums\PermissionEnum::UPDATE_RECHARGE, 'guard_name' => 'sanctum']);
+
         $dashboard = Permission::create(['name' => \App\Enums\PermissionEnum::DASHBOARD, 'guard_name' => 'sanctum']);
 
         Role::create([
@@ -454,7 +458,11 @@ class RolesAndPermissionsSeeder extends Seeder
 
             $viewOrder,
             $validateOrder,
+            $cancelOrder,
             $rejectOrder,
+
+            $createRecharge,
+            $viewRecharge,
 
             $dashboard,
         ]);
@@ -675,7 +683,11 @@ class RolesAndPermissionsSeeder extends Seeder
 
             $viewOrder,
             $validateOrder,
+            $cancelOrder,
             $rejectOrder,
+
+            $createRecharge,
+            $viewRecharge,
 
             $dashboard,
         ]);
@@ -763,6 +775,7 @@ class RolesAndPermissionsSeeder extends Seeder
             $viewOrder,
             $updateOrder,
             $cancelOrder,
+            $rejectOrder,
 
             $createTransaction,
             $viewTransaction,
@@ -776,6 +789,9 @@ class RolesAndPermissionsSeeder extends Seeder
             $deleteTransactionType,
             $enableTransactionType,
             $disableTransactionType,
+            
+            $createRecharge,
+            $viewRecharge,
 
             $dashboard,
         ]);

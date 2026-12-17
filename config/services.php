@@ -46,7 +46,7 @@ return [
     ],
 
     'frontend' => [
-        'url' => env('FRONTEND_URL'),
+        'url' => rtrim(env('FRONTEND_URL', env('APP_URL', '')), '/'),
     ],
 
     'wave' => [

@@ -240,6 +240,10 @@ enum PermissionEnum: string
     case VALIDATE_ORDER = 'order.validate';
     case CANCEL_ORDER = 'order.cancel';
     case REJECT_ORDER = 'order.reject';
+    
+    case VIEW_RECHARGE = 'recharge.view';
+    case CREATE_RECHARGE = 'recharge.create';
+    case UPDATE_RECHARGE = 'recharge.update';
 
     case DASHBOARD = 'dashboard.view';
 }

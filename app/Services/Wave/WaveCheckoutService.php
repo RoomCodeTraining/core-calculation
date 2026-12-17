@@ -32,27 +32,34 @@ class WaveCheckoutService
      */
     public function createCheckoutSession(
         string $amount,
-        string $clientReference = null,
-        string $successUrl = null,
-        string $errorUrl = null,
+        ?string $clientReference = null,
+        ?string $successUrl = null,
+        ?string $errorUrl = null,
     ): Response {
-        $payload = array_merge([
+        $payload = array_filter([
             'amount' => $amount,
             'currency' => config('services.wave.currency', 'XOF'),
             'client_reference' => $clientReference,
-            'success_url' => $successUrl,
-            'error_url' => $errorUrl,
-        ]);
+            'success_url' => $successUrl ?: $this->successUrl,
+            'error_url' => $errorUrl ?: $this->errorUrl,
+        ], fn ($value) => $value !== null && $value !== '');
 
+        $secret = (string) config('services.wave.signing_secret', '');
+
+        if ($secret === '') {
+            throw new \RuntimeException('WAVE_SIGNING_SECRET is not configured.');
+        }
+
+        // Sign the exact bytes that are sent: Wave recomputes the HMAC on the raw body.
+        $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $timestamp = time();
-        $signature = hash_hmac("sha256", $timestamp . json_encode($payload), config('services.wave.signing_secret'));
-        $wave_signature = "t={$timestamp},v1={$signature}";
+        $signature = hash_hmac('sha256', $timestamp . $body, $secret);
 
         return Http::withHeaders([
             'Authorization' => 'Bearer ' . $this->apiKey,
-            'Wave-Signature' => $wave_signature,
-            'Content-Type' => 'application/json',
-        ])->post($this->baseUrl . '/checkout/sessions', $payload);
+            'Wave-Signature' => "t={$timestamp},v1={$signature}",
+        ])->withBody($body, 'application/json')
+            ->post($this->baseUrl . '/checkout/sessions');
     }
 
     /**
