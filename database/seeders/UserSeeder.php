@@ -103,6 +103,19 @@ class UserSeeder extends Seeder
             'status_id' => Status::firstWhere('code', \App\Enums\StatusEnum::ACTIVE)->id,
         ]);
 
+        User::create([
+            'username' => 'U016',
+            'code' => 'U016',
+            'last_name' => 'ADMIN',
+            'first_name' => 'ASCOMA',
+            'email' => 'adminascoma@gmail.com',
+            'telephone' => '01050635899',
+            'password' => '12345678',
+            'entity_id' => Entity::firstWhere('code', 'ASCOMA')->id,
+            'current_role_id' => Role::firstWhere('name', \App\Enums\RoleEnum::ADMIN_ORGANIZATION)->id,
+            'status_id' => Status::firstWhere('code', \App\Enums\StatusEnum::ACTIVE)->id,
+        ]);
+
         // Assign roles to all users
         $users = User::all();
             

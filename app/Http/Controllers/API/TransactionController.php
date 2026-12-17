@@ -93,7 +93,7 @@ class TransactionController extends Controller
     {
         $amount_excluding_tax = AppSetting::where('code', 'credit_cost')->first()->value * ($request->quantity ?? 0);
         $amount_tax = $amount_excluding_tax * AppSetting::where('code', 'tax_rate')->first()->value / 100;
-        $amount = $amount_excluding_tax + $amount_tax;
+        $amount = $amount_excluding_tax;
 
         $status_id = Status::where('code', StatusEnum::PENDING)->first()->id;
         if(auth()->user()->isSuperAdmin() || auth()->user()->isAdmin()){
