@@ -709,16 +709,7 @@ class RolesAndPermissionsSeeder extends Seeder
             $generateInvoice,
             $invoiceStatistics,
 
-            $createStatus,
             $viewStatus,
-            $updateStatus,
-            $deleteStatus,
-            $enableStatus,
-            $disableStatus,
-
-            $viewRole,
-
-            $viewPermission,
 
             $viewEntity,
 
@@ -726,69 +717,32 @@ class RolesAndPermissionsSeeder extends Seeder
 
             $calculateDepreciationTable,
 
-            $createPaymentType,
             $viewPaymentType,
-            $updatePaymentType,
-            $deletePaymentType,
-            $enablePaymentType,
-            $disablePaymentType,
 
-            $createPaymentMethod,
             $viewPaymentMethod,
-            $updatePaymentMethod,
-            $deletePaymentMethod,
-            $enablePaymentMethod,
-            $disablePaymentMethod,
-
-            $createClient,
-            $viewClient,
-            $updateClient,
-            $deleteClient,
-            $enableClient,
-            $disableClient,
-
-            $createQrCode,
-            $viewQrCode,
-            $updateQrCode,
-            $deleteQrCode,
-            $enableQrCode,
-            $disableQrCode,
 
             $createUserAction,
             $viewUserAction,
             $updateUserAction,
-            $deleteUserAction,
 
             $viewUserActionType,
 
             $createFneSetting,
-            $viewFneSetting,
-            $updateFneSetting,
-            $enableFneSetting,
-            $disableFneSetting,
+            $viewFneSetting,            
 
             $createCalculation,
             $viewCalculation,
-            $updateCalculation,
 
             $createOrder,
             $viewOrder,
             $updateOrder,
             $cancelOrder,
-            $rejectOrder,
 
             $createTransaction,
             $viewTransaction,
-            $updateTransaction,
-            $deleteTransaction,
             $cancelTransaction,
 
-            $createTransactionType,
             $viewTransactionType,
-            $updateTransactionType,
-            $deleteTransactionType,
-            $enableTransactionType,
-            $disableTransactionType,
             
             $createRecharge,
             $viewRecharge,

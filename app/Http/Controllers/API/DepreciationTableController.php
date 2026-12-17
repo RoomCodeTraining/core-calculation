@@ -424,7 +424,7 @@ class DepreciationTableController extends Controller
 
         $calculation = Calculation::with('entity', 'vehicleCharacteristic', 'vehicleCharacteristic.vehicleEnergy', 'vehicleCharacteristic.vehicleGenreUsages', 'vehicleCharacteristic.vehicleGenreUsages.vehicleGenre', 'vehicleCharacteristic.vehicleGenreUsages.usage')->where('id', $calculation->id)->first();
 
-        dispatch(new GenerateEvaluationReportPdfJob($calculation, $vehicleGenreUsage));
+        // dispatch(new GenerateEvaluationReportPdfJob($calculation, $vehicleGenreUsage));
 
         return $this->responseSuccess('DepreciationTable created successfully', [
             'vehicle_market_value' => $result['vehicle_market_value'],

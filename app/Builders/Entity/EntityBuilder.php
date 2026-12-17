@@ -6,7 +6,6 @@ use App\Models\User;
 use App\Enums\RoleEnum;
 use App\Models\EntityType;
 use App\Enums\EntityTypeEnum;
-use Spatie\Permission\Models\Role;
 use Illuminate\Database\Eloquent\Builder;
 
 class EntityBuilder extends Builder
@@ -37,12 +36,12 @@ class EntityBuilder extends Builder
         }
 
         if ($user->isAdmin()) {
-            $entityTypes = EntityType::whereIn('code', [EntityTypeEnum::ORGANIZATION->value, EntityTypeEnum::INSURER->value, EntityTypeEnum::REPAIRER->value])->pluck('id');
+            $entityTypes = EntityType::whereIn('code', [EntityTypeEnum::ORGANIZATION->value, EntityTypeEnum::OFFICE->value])->pluck('id');
             return $this->whereIn('entity_type_id', $entityTypes);
         }
 
         if ($user->isAdminOrganization()) {
-            $entityTypes = EntityType::whereIn('code', [EntityTypeEnum::ORGANIZATION->value, EntityTypeEnum::INSURER->value, EntityTypeEnum::REPAIRER->value, EntityTypeEnum::BROKER->value, EntityTypeEnum::AGENT->value])->pluck('id');
+            $entityTypes = EntityType::whereIn('code', [EntityTypeEnum::ORGANIZATION->value, EntityTypeEnum::OFFICE->value])->pluck('id');
             return $this->whereIn('entity_type_id', $entityTypes);
         }
 
