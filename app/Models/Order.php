@@ -83,7 +83,8 @@ class Order extends Model
         $settings ??= AppSetting::whereIn('code', ['credit_cost', 'tax_rate'])->pluck('value', 'code');
 
         $amountExcludingTax = (float) $settings['credit_cost'] * ($quantity ?? 0);
-        $amountTax = $amountExcludingTax * (float) $settings['tax_rate'] / 100;
+        // $amountTax = $amountExcludingTax * (float) $settings['tax_rate'] / 100;
+        $amountTax = 0;
 
         return [
             'amount_excluding_tax' => $amountExcludingTax,

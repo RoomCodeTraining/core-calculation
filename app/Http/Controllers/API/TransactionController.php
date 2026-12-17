@@ -92,13 +92,14 @@ class TransactionController extends Controller
     public function store(CreateTransactionRequest $request): JsonResponse
     {
         $amount_excluding_tax = AppSetting::where('code', 'credit_cost')->first()->value * ($request->quantity ?? 0);
-        $amount_tax = $amount_excluding_tax * AppSetting::where('code', 'tax_rate')->first()->value / 100;
-        $amount = $amount_excluding_tax;
+        // $amount_tax = $amount_excluding_tax * AppSetting::where('code', 'tax_rate')->first()->value / 100;
+        $amount_tax = 0;
+        $amount = $amount_excluding_tax + $amount_tax;
 
         $status_id = Status::where('code', StatusEnum::PENDING)->first()->id;
-        if(auth()->user()->isSuperAdmin() || auth()->user()->isAdmin()){
-            $status_id = Status::where('code', StatusEnum::PERFORMED)->first()->id;
-        }
+        // if(auth()->user()->isSuperAdmin() || auth()->user()->isAdmin()){
+        //     $status_id = Status::where('code', StatusEnum::PERFORMED)->first()->id;
+        // }
 
         $transaction = Transaction::create([
             'reference' => UniqueReference::for(Transaction::class, 'TR-'.date('YmdHis')),
