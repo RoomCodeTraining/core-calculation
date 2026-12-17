@@ -1,0 +1,250 @@
+# Gestion des quittances (`Receipt`)
+
+Une **quittance** (`Receipt`) est une **ligne facturable** rattachée à une **transaction** (`Transaction`). Elle porte un type (`ReceiptType`) et trois montants : HT, TVA et TTC.
+
+Une transaction peut avoir plusieurs quittances. Leur somme TTC est le montant à payer :
+- le **paiement** (`Payment`) compare ce total aux paiements reçus ;
+- la **facture** (`Invoice`) liste les quittances dans son PDF.
+
+> Ne pas confondre avec `Invoice`. `Invoice` est le document de facture, numéroté et envoyé à la FNE. `Receipt` est une ligne de cette facture. Dans le code et dans Scribe, les `Receipt` sont appelées **« quittances »**.
+
+> ⚠️ **Les routes `/api/v1/receipts` et `/api/v1/receipt-types` sont désactivées.** Elles sont commentées dans [routes/api.php](../routes/api.php) (lignes 54-55). Aujourd'hui, les quittances sont **créées uniquement en interne**, par `OrderController::validate` et `TransactionController::store`. Elles sont **lues** au travers des transactions et des commandes. Voir §6 et §8.
+
+---
+
+## 1. Fichiers concernés
+
+| Rôle | Fichier |
+|---|---|
+| Modèle | [app/Models/Receipt.php](../app/Models/Receipt.php), [app/Models/ReceiptType.php](../app/Models/ReceiptType.php) |
+| Migrations | [database/migrations/2025_05_28_171130_create_receipts_table.php](../database/migrations/2025_05_28_171130_create_receipts_table.php), [database/migrations/2025_05_28_171045_create_receipt_types_table.php](../database/migrations/2025_05_28_171045_create_receipt_types_table.php) |
+| Enum des types | [app/Enums/ReceiptTypeEnum.php](../app/Enums/ReceiptTypeEnum.php) |
+| Contrôleur | [app/Http/Controllers/API/ReceiptController.php](../app/Http/Controllers/API/ReceiptController.php) (routes désactivées) |
+| Routes | [routes/api/v1.receipts.routes.php](../routes/api/v1.receipts.routes.php), [routes/api/v1.receipt.types.routes.php](../routes/api/v1.receipt.types.routes.php) |
+| Validation | [app/Http/Requests/Receipt/](../app/Http/Requests/Receipt/) (`CreateMultiple`, `Create`, `Update`, `Calculate`) |
+| Ressource JSON | [app/Http/Resources/Receipt/ReceiptResource.php](../app/Http/Resources/Receipt/ReceiptResource.php) |
+| Contrôle d'accès | [app/Builders/Receipt/ReceiptBuilder.php](../app/Builders/Receipt/ReceiptBuilder.php) (`accessibleBy`) |
+| Filtres | [app/Filters/ReceiptFilters.php](../app/Filters/ReceiptFilters.php) (aucun filtre déclaré) |
+| Service (hérité) | [app/Services/Receipt/UpdateReceiptService.php](../app/Services/Receipt/UpdateReceiptService.php) (module expertise, inutilisé) |
+| Seeders | `database/seeders/ReceiptTypeSeeder.php` (appelé par `DatabaseSeeder`), `database/seeders/ReceiptSeeder.php` (factory, non appelé) |
+
+---
+
+## 2. Modèle de données
+
+### 2.1 Table `receipts`
+
+| Colonne | Type | Description |
+|---|---|---|
+| `id` | bigint | Clé primaire, exposée en **hashId** |
+| `transaction_id` | FK `transactions`, cascade | Transaction facturée |
+| `receipt_type_id` | FK `receipt_types`, cascade | Type de la ligne (crédit, honoraires…) |
+| `amount_excluding_tax` | decimal(18,2) | Montant HT |
+| `amount_tax` | decimal(18,2) | Montant de TVA |
+| `amount` | decimal(18,2) | Montant TTC |
+| `status_id` | FK `statuses` | `active` à la création, `deleted` à la suppression |
+| `created_by` / `updated_by` / `deleted_by` | FK `users` | Traçabilité |
+| `created_at` / `updated_at` / `deleted_at` | timestamp | `deleted_at` : **SoftDeletes** |
+
+Relations (`Receipt`) : `transaction`, `receiptType`, `status`, `createdBy`, `updatedBy`, `deletedBy`.
+Côté transaction : `Transaction::receipts()` (hasMany).
+
+### 2.2 Table `receipt_types`
+
+| Code (`ReceiptTypeEnum`) | Libellé (seeder) | Utilisé aujourd'hui |
+|---|---|---|
+| `credit` | Crédit | **Oui** : achat de crédits (commande, transaction) |
+| `work_fee` | Honoraires | Non : module expertise désactivé |
+| `document_fee` | Frais de dossier | Non |
+| `photo` | Photo | Non |
+
+`ReceiptType` n'a **pas** de SoftDeletes, mais sa migration contient `deleted_at`/`deleted_by`.
+
+---
+
+## 3. Création des quittances
+
+Seul le type `credit` est créé en pratique. Il est créé automatiquement, jamais saisi.
+
+### 3.1 À la validation d'une commande — `PUT /api/v1/orders/{order}/validate`
+
+Dans une transaction SQL, `OrderController::validate` :
+1. crée la **transaction de dépôt**, au statut `performed` ;
+2. crée **une** quittance `credit` au statut `active`, avec les montants de `Order::computeAmounts($quantity)` :
+
+```
+HT  = credit_cost × quantité
+TVA = HT × tax_rate / 100
+TTC = HT + TVA
+```
+
+`credit_cost` et `tax_rate` sont lus dans `app_settings`. Exemple : 5 crédits à 50 et une TVA de 18 % donnent HT 250, TVA 45, TTC 295. Voir [orders.md](orders.md) §4.
+
+### 3.2 À la création manuelle d'une transaction — `POST /api/v1/transactions`
+
+`TransactionController::store` crée la transaction au statut `pending`, puis une quittance `credit` :
+
+```
+HT  = credit_cost × quantité
+TVA = 0            (le calcul de TVA est commenté)
+TTC = HT
+```
+
+> ⚠️ Les deux chemins n'appliquent **pas** la même TVA : 18 % pour une commande, 0 pour une transaction manuelle. Voir §8.
+
+### 3.3 Via l'API dédiée — `POST /api/v1/receipts` (désactivée)
+
+Voir §6.2.
+
+---
+
+## 4. Calcul des montants (API `receipts`)
+
+Les endpoints `store`, `calculate` et `update` du contrôleur partent d'un **montant HT** `total` et arrondissent **chaque montant à l'entier supérieur** (`ceil`) :
+
+```
+amount_excluding_tax = ceil(total)
+amount_tax           = ceil(total × tax_rate / 100)
+amount               = ceil(total + amount_tax)
+```
+
+Le montant HT `total` dépend du type :
+
+| Type | `total` |
+|---|---|
+| `work_fee` (`calculate`, `update`) | `transaction.quantity × credit_cost`. Retourne 422 « La transaction n'est pas encore effectuée. » si `transaction.total_amount` est vide. |
+| autres | `amount` envoyé dans la requête |
+
+D'où vient `tax_rate` selon l'endpoint :
+- `store` et `calculate` : `app_settings.tax_rate` ;
+- `update` : `config('services.settings.tax_rate')`. Les deux valeurs peuvent différer.
+
+---
+
+## 5. Contrôle d'accès
+
+### 5.1 Lecture au travers des transactions et commandes (chemin actif)
+
+Les quittances sont incluses dans :
+- `GET /api/v1/transactions` et `GET /api/v1/transactions/{transaction}`. `TransactionResource` ne les renvoie que si la transaction est **`performed`** ; sinon `receipts: null` ;
+- `GET /api/v1/orders` et `GET /api/v1/orders/{order}` (`transactions.receipts.receiptType`).
+
+L'accès suit alors celui de la ressource parente : `TransactionBuilder` / `OrderBuilder`, et les permissions des commandes.
+
+### 5.2 `ReceiptBuilder::accessibleBy` (API `receipts`)
+
+| Rôle | Portée |
+|---|---|
+| `system_admin` | Toutes les quittances |
+| `admin` | Toutes les quittances |
+| `admin_organization` | `assignments.expert_firm_id = entity_id` de l'utilisateur |
+| autre (`unassigned`…) | Même filtre que `admin_organization` |
+
+> ⚠️ Le filtre vise la table **`assignments`**, que les requêtes du contrôleur ne joignent pas : elles joignent `transactions`. Pour un `admin_organization`, la requête SQL échoue. Il faudrait filtrer sur `transactions.entity_id`. Voir §8.
+
+Aucune route `receipts` n'a de middleware `can:` et `PermissionEnum` ne définit aucune permission sur les quittances.
+
+---
+
+## 6. Endpoints API (désactivés)
+
+Préfixe prévu : `/api/v1/receipts`, avec `auth:sanctum`. **Aucun n'est accessible** tant que la ligne de [routes/api.php](../routes/api.php) reste commentée.
+
+### 6.1 Lister — `GET /api/v1/receipts`
+
+- Joint `transactions` et applique `accessibleBy`, puis `useFilters()` et `dynamicPaginate()` (paramètre `per_page`).
+- Tri : `id` croissant.
+- Charge `receiptType` et `status`.
+
+### 6.2 Créer — `POST /api/v1/receipts`
+
+Requête `CreateMultipleReceiptRequest` :
+
+```json
+{
+  "assignment_id": "<hashId dossier>",
+  "receipts": [
+    { "receipt_type_id": "<hashId type>", "amount": 10000 }
+  ]
+}
+```
+
+- Une quittance est créée par élément, au statut `active`, avec les calculs du §4.
+- Retourne `201` avec `data: null`.
+
+> ⚠️ La requête valide `assignment_id`, mais le contrôleur enregistre `transaction_id`, qui n'est ni validé ni converti depuis le hashId. Le `receipt_type_id` est converti deux fois : dans la requête, puis dans le contrôleur. Voir §8.
+
+### 6.3 Calculer (simulation) — `POST /api/v1/receipts/calculate`
+
+Même corps que `store` (`CalculateReceiptRequest`). Rien n'est enregistré. Renvoie `201` :
+
+```json
+{
+  "receipts": [ { "transaction_id": …, "receipt_type_id": …, "amount_excluding_tax": …, "amount_tax": …, "amount": … } ],
+  "receipt_amount_excluding_tax": …,
+  "receipt_amount_tax": …,
+  "receipt_amount": …
+}
+```
+
+### 6.4 Afficher — `GET /api/v1/receipts/{receipt}`
+
+Recherche par hashId dans le périmètre `accessibleBy`. Charge `receiptType`, `status` et `transaction`.
+
+### 6.5 Modifier — `PUT /api/v1/receipts/{receipt}`
+
+Corps (`UpdateReceiptRequest`) : `receipt_type_id` (hashId, requis) et `amount` (numérique, requis).
+- Retourne 422 « Le dossier est déjà réglé. » si la transaction est `paid`.
+- Recalcule les trois montants (§4). Le type, lui, **n'est pas** modifié.
+
+### 6.6 Supprimer — `DELETE /api/v1/receipts/{receipt}`
+
+Passe le statut à `deleted`, remplit `deleted_by` et `deleted_at`, puis fait un soft delete.
+
+### 6.7 Types — `/api/v1/receipt-types` (désactivé)
+
+Opérations : `index`, `store`, `show`, `update`, `destroy`, `enable` et `disable` (activer/désactiver par le statut).
+
+---
+
+## 7. Format de réponse (`ReceiptResource`)
+
+```json
+{
+  "id": "hashId",
+  "amount_excluding_tax": "250.00",
+  "amount_tax": "45.00",
+  "amount": "295.00",
+  "receipt_type": { "id": "…", "code": "credit", "label": "Crédit", … },
+  "status": { … },
+  "created_by": { … },
+  "updated_by": { … },
+  "created_at": "…",
+  "updated_at": "…"
+}
+```
+
+- Les montants sortent en **chaîne** : c'est le cast decimal de la base.
+- `receipt_type`, `status`, `created_by` et `updated_by` n'apparaissent que si la relation est chargée.
+- Le champ `assignment` est hérité de l'ancien modèle. Il est toujours absent : la relation `assignment` n'existe plus sur `Receipt`.
+- Aucun champ `transaction` n'est exposé, même quand la relation est chargée.
+
+---
+
+## 8. Anomalies relevées (non corrigées)
+
+| # | Anomalie | Effet |
+|---|---|---|
+| 1 | **Imports manquants** dans `ReceiptController` : `Transaction` et `AppSetting` | Erreur 500 sur `calculate`, `store` et `update` dès que les routes sont activées |
+| 2 | **`ReceiptBuilder`** filtre sur `assignments.expert_firm_id` alors que la jointure porte sur `transactions` | Erreur SQL pour `admin_organization`. Il faudrait `transactions.entity_id` |
+| 3 | **`join('transactions')` sans `select('receipts.*')`** dans `index`, `show`, `update` et `destroy` | Les colonnes de `transactions` (`id`, `status_id`, `created_at`…) écrasent celles de `receipts`. Le hashId renvoyé et la ligne modifiée ou supprimée peuvent être ceux de **la transaction** |
+| 4 | **`store` enregistre `transaction_id`**, mais la requête valide `assignment_id` (module expertise) | `transaction_id` n'est ni validé ni décodé du hashId : la quittance est orpheline ou mal rattachée |
+| 5 | **Double conversion du hashId** de `receipt_type_id` dans `store` (requête puis contrôleur) | Le type enregistré vaut `null` ou est faux |
+| 6 | **TVA incohérente** : 18 % (`app_settings`) pour une commande, 0 pour une transaction manuelle, et `config(...)` dans `update` | Montants différents pour la même quantité |
+| 7 | `CreateReceiptRequest` et `UpdateReceiptService` sont encore basés sur `assignment_id`, une colonne qui n'existe plus | Code mort, en erreur s'il est appelé |
+| 8 | `SendInvoiceJob` lit `Receipt::where('assignment_id', …)` | Erreur SQL si le job s'exécute |
+| 9 | `PaymentController` additionne `amount` de **toutes** les quittances de la transaction, sans filtrer le statut `active` | À surveiller si des quittances sont désactivées sans être supprimées |
+| 10 | Pas de permission `can:` sur les routes `receipts` | Tout utilisateur authentifié pourrait créer ou modifier des quittances une fois les routes activées |
+| 11 | `ReceiptResource` n'expose ni `transaction` ni `transaction_id` | Le client ne peut pas relier une quittance à sa transaction depuis `/receipts` |
+
+**À faire avant de réactiver `/api/v1/receipts`** : corriger les points 1 à 5 et 10. Les autres points concernent le code hérité du module expertise.

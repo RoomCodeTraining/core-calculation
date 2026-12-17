@@ -51,8 +51,8 @@ Route::prefix('v1')->middleware(LogsOutDisabledUser::class)->group(function () {
     // Route::prefix('document-transmitteds')->group(base_path('routes/api/v1.document.transmitteds.routes.php'));
     // Route::prefix('bodyworks')->group(base_path('routes/api/v1.bodyworks.routes.php'));
     // Route::prefix('other-cost-types')->group(base_path('routes/api/v1.other.cost.types.routes.php'));
-    // Route::prefix('receipt-types')->group(base_path('routes/api/v1.receipt.types.routes.php'));
-    // Route::prefix('receipts')->group(base_path('routes/api/v1.receipts.routes.php'));
+    Route::prefix('receipt-types')->group(base_path('routes/api/v1.receipt.types.routes.php'));
+    Route::prefix('receipts')->group(base_path('routes/api/v1.receipts.routes.php'));
     // Route::prefix('other-costs')->group(base_path('routes/api/v1.other.costs.routes.php'));
     // Route::prefix('paint-types')->group(base_path('routes/api/v1.paint.types.routes.php'));
     // Route::prefix('number-paint-elements')->group(base_path('routes/api/v1.number.paint.elements.routes.php'));

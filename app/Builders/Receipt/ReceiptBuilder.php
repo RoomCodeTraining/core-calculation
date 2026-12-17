@@ -38,9 +38,9 @@ class ReceiptBuilder extends Builder
         }
 
         if ($user->isAdminOrganization()) {
-            return $this->where('assignments.expert_firm_id', $user->entity_id);
+            return $this->where('transactions.entity_id', $user->entity_id);
         }
 
-        return $this->where('assignments.expert_firm_id', $user->entity_id);
+        return $this->where('assignments.entity_id', $user->entity_id);
     }
 }
