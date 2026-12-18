@@ -69,6 +69,7 @@ L'observer implémente `ShouldHandleEventsAfterCommit` : il s'exécute **après 
 | `PUT /api/v1/transactions/{transaction}/validate` | Validation manuelle | `cash` |
 | `POST /api/v1/recharges` | Session de paiement Wave créée | `mobile-money` |
 | `GET /api/v1/external/recharges/get-by-reference/{reference}` | Paiement Wave confirmé (si la transaction n'était pas déjà `performed`) | `mobile-money` |
+| `GET /api/v1/transactions/{transaction}/status` | Paiement Wave confirmé lors de la vérification (voir [transaction-status.md](transaction-status.md)) | `mobile-money` |
 
 Le moyen de paiement vaut `mobile-money` si la transaction a un rechargement (`recharges.transaction_id`), sinon `cash`.
 

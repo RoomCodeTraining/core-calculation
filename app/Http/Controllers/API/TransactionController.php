@@ -19,6 +19,7 @@ use App\Models\ReceiptType;
 use App\Models\Status;
 use App\Models\Transaction;
 use App\Models\TransactionType;
+use App\Services\Transaction\TransactionStatusService;
 use Carbon\Carbon;
 use Essa\APIToolKit\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -140,6 +141,24 @@ class TransactionController extends Controller
         $transaction->load('entity', 'order', 'calculation', 'receipts', 'receipts.receiptType', 'transactionType', 'status', 'createdBy', 'updatedBy', 'deletedBy', 'cancelledBy');
 
         return $this->responseSuccess(null, new TransactionResource($transaction));
+    }
+
+    /**
+     * Vérifier le statut d'une transaction
+     *
+     * Renvoie `{"status": true}` si la transaction est effectuée, `false` sinon. Si elle est en
+     * attente d'un paiement Wave, Wave est interrogé et la transaction est mise
+     * à jour quand le paiement est confirmé.
+     *
+     * @authenticated
+     */
+    public function status($id, TransactionStatusService $service): JsonResponse
+    {
+        $transaction = Transaction::accessibleBy(auth()->user())->findOrFail(Transaction::keyFromHashId($id));
+
+        return response()->json([
+            'status' => $service->isPerformed($transaction),
+        ]);
     }
 
     /**
